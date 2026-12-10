@@ -12,9 +12,25 @@ because xUnit's `errors` attribute and child element can otherwise collide in Po
 
 The opt-in `-Suite Acceptance -Profile All` opens an isolated real main form with fake
 legacy migration and a private test-only DPAPI store. It is not part of unattended CI.
-The current manual desktop acceptance is unverified because the Windows Computer Use
-helper did not respond; no click-path success is claimed. See [qualification and manual
-cases](../docs/release-qualification.md). No test loads real profile stores or credentials.
+The Step 8 desktop cases have been observed and recorded in the
+[desktop acceptance record](../docs/editor-desktop-acceptance.md).
+No test loads real profile stores or credentials. A closed host alone never attests to
+manual success; record the actual observations separately.
+
+For the extended main-form run, set `$env:INFLUXSTUDIO_ACCEPTANCE_EXTENDED='1'`
+before the Acceptance command. This adds copied profiles and two clearly labeled
+loopback HTTP fixtures whose bodies arrive after 12 seconds, for deterministic cancel
+and timeout presentation. They are not real-server compatibility evidence. Closing the
+first form reloads the same isolated DPAPI store in a second `RELOADED` form; the host
+checks the three originals' credentials, IDs and migrated time preference.
+
+Use the value `'profiles'` for four additional standalone production connection dialogs
+(generation, endpoint, organization and invalid-token copies), followed by the two main
+forms. Only the test host changes their tool-window chrome to a normal frame so the
+desktop inventory can target them. Saved copies are checked for cleared tokens and
+secret references; the invalid-token case requires `invalid-desktop-token`. Each dialog
+has a four-minute deadline, each extended main form twenty minutes. Remove the process
+variable afterwards: `Remove-Item Env:INFLUXSTUDIO_ACCEPTANCE_EXTENDED`.
 
 ## Step 7: native resource actions
 

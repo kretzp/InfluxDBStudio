@@ -103,21 +103,31 @@ where useful in an issue or release record:
    remain understandable. Inspect destructive native confirmations; cancel them and
    verify no resource changes occurred.
 
-**Current manual status:** NOT VERIFIED. The Windows Computer Use helper timed out on
-both enumeration calls and after a kernel reset; no app input was sent. The isolated
-host was terminated by its exact project path/Acceptance trait and its containers were
-cleaned up. Automated Mixed/STA tests are not substituted for the required manual cases.
-Remote CI execution likewise remains unperformed until an authorized runner/repository
-is configured. These two pending checks block claiming a complete release approval.
+**Current desktop status:** the editor regression and connected desktop smoke cases
+passed on 2026-12-10 for `f4000416bbc8feb446f221555ac5788f9f56abf3`.
+The toolbar had covered the first native editor line because of reverse docking order;
+the fill container now reserves header space correctly. Two layout regression cases
+cover the normal header and the additional Core hint. Observed desktop evidence and
+the remaining broader manual checklist are recorded in [the acceptance record](editor-desktop-acceptance.md).
+The follow-up extended desktop runs completed the remaining profile, reload,
+cancellation/timeout, preview and selection-export cases above. Step 8's listed manual
+acceptance is complete; the record distinguishes delayed HTTP UI fixtures from actual
+server compatibility checks.
 
-The final local automated run on 2026-12-10 passed all 13 gate checks: per Debug/Release,
-132 Unit, 5 V1, 5 V2, 4 Core and 2 Mixed tests, without skipped cases. Both rebuilds
-have zero errors/warnings; 23 package versions have no matching feed advisories.
-Gate contract tests (4 cases), actionlint and PowerShell parsing passed. A repeated
-rebuild of each configuration reproduces the SHA256 in
-`TestResults/verification-8522d8af9dd04c03953ac2c49c19b84c/summary.json` under the test project.
-All owned test containers were removed. The attempted desktop run is deliberately
-excluded from this automated PASS and remains an unverified acceptance case.
+Both [hosted Debug/Release jobs](https://github.com/kretzp/InfluxDBStudio/actions/runs/48608951420)
+and the [full connected qualification](https://github.com/kretzp/InfluxDBStudio/actions/runs/48608951433)
+completed successfully for that exact revision. Each configuration passed 134 Unit,
+5 V1, 5 V2, 4 Core and 2 Mixed tests, without skips. Builds ran with warnings as errors;
+the whole-solution audit checked 23 package versions. The temporary, explicitly authorized
+ephemeral runner deregistered itself; the repository has zero registered runners again.
+Its downloaded files were removed after copying evidence to
+`TestResults/remote-ci-f400041/` under the test project. The qualification workflow also
+accepts pushes to the explicitly trusted qualification branch during this bring-up;
+there is no permanently available self-hosted runner.
+
+The local Debug/Release build and 134 Unit checks also passed without errors/warnings:
+`TestResults/verification-175f0ff20ac441babf5d0192b392d832/summary.json`.
+The desktop host closed normally and its four owned containers were removed.
 
 ## Scope, versions and rollback
 

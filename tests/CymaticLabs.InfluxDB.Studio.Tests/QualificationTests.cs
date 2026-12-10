@@ -133,38 +133,103 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
     [Trait("Suite", "Acceptance")]
     public sealed class AcceptanceTests
     {
+        private static void ReviewProfileDialogs(InfluxDbConnection[] profiles, AppSettings settings)
+        {
+            // Standalone production dialogs remain targetable when desktop automation cannot
+            // retain focus through the connection manager's nested modal window chain.
+            foreach (var scenario in new[] { "Generation", "Endpoint", "Organization", "Invalid token" })
+            {
+                var original = scenario == "Invalid token" ? profiles[2] : profiles[1];
+                var copy = original.Copy(); copy.Id = "qa-dialog-" + scenario.Replace(" ", "-"); copy.Name = "QA " + scenario + " copy";
+                using (var dialog = new Dialogs.ConnectionDialog())
+                using (var deadline = new System.Windows.Forms.Timer { Interval = 240000 })
+                {
+                    InfluxDbConnection changed = null;
+                    dialog.BindToConnection(copy); dialog.Text = "ISOLATED PROFILE ACCEPTANCE — " + scenario;
+                    // The desktop inventory excludes tool windows; expose only this test host's chrome.
+                    dialog.FormBorderStyle = FormBorderStyle.Sizable; dialog.ShowInTaskbar = true;
+                    QualificationEnvironment.Field<Button>(dialog, "saveButton").Click += (sender, args) => { changed = dialog.CreateConnection(); dialog.Close(); };
+                    QualificationEnvironment.Field<Button>(dialog, "cancelButon").Click += (sender, args) => dialog.Close();
+                    deadline.Tick += (sender, args) => dialog.Close(); deadline.Start();
+                    Application.Run(dialog);
+                    Assert.Equal(DialogResult.OK, dialog.DialogResult);
+                    Assert.NotNull(changed);
+                    if (scenario == "Generation") Assert.Equal(InfluxGeneration.V3, changed.Generation);
+                    if (scenario == "Endpoint") Assert.NotEqual(original.Endpoint, changed.Endpoint);
+                    if (scenario == "Organization") Assert.NotEqual(original.Organization, changed.Organization);
+                    if (scenario == "Invalid token") Assert.Equal("invalid-desktop-token", changed.Token);
+                    else { Assert.Null(changed.Token); Assert.Null(changed.SecretReference); }
+                    settings.ReplaceConnections(settings.Connections.Concat(new[] { changed }));
+                }
+            }
+        }
+
         [Fact]
         public async Task Open_isolated_desktop_for_manual_qualification()
         {
-            var profiles = await QualificationEnvironment.PrepareAsync();
-            var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "TestResults", "acceptance-" + Guid.NewGuid().ToString("N"));
-            root = Path.GetFullPath(root); Directory.CreateDirectory(root);
-            var legacy = new QualificationEnvironment.IsolatedLegacy(profiles[0]);
-            var settings = new AppSettings(new SettingsRepository(new SettingsFiles(Path.Combine(root, "profiles")), legacy));
-            settings.LoadAll(); Assert.True(legacy.Retired);
-            settings.ReplaceConnections(settings.Connections.Concat(profiles.Skip(1)));
-            Exception failure = null;
-            var thread = new Thread(() =>
+            using (var cancelServer = new FixtureServer("query.json", bodyDelay: 12000))
+            using (var timeoutServer = new FixtureServer("query.json", bodyDelay: 12000))
             {
-                try
+                var mode = Environment.GetEnvironmentVariable("INFLUXSTUDIO_ACCEPTANCE_EXTENDED");
+                bool profileDialogs = mode == "profiles";
+                bool extended = mode == "1" || profileDialogs;
+                var profiles = await QualificationEnvironment.PrepareAsync();
+                var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "TestResults", "acceptance-" + Guid.NewGuid().ToString("N"));
+                root = Path.GetFullPath(root); Directory.CreateDirectory(root);
+                var legacy = new QualificationEnvironment.IsolatedLegacy(profiles[0]);
+                var settings = new AppSettings(new SettingsRepository(new SettingsFiles(Path.Combine(root, "profiles")), legacy));
+                settings.LoadAll(); Assert.True(legacy.Retired);
+                settings.ReplaceConnections(settings.Connections.Concat(profiles.Skip(1)));
+                if (extended)
                 {
-                    using (var form = new AppForm(settings))
-                    using (var deadline = new System.Windows.Forms.Timer { Interval = 600000 })
-                    {
-                        form.Text = "InfluxDB Studio — ISOLATED ACCEPTANCE";
-                        deadline.Tick += (sender, args) => { failure = new TimeoutException("Manual acceptance deadline exceeded."); form.Close(); };
-                        deadline.Start(); Application.Run(form);
-                    }
+                    var copy = profiles[1].Copy(); copy.Id = "qa-copy"; copy.Name = "QA Profile copy";
+                    var invalid = profiles[2].Copy(); invalid.Id = "qa-invalid"; invalid.Name = "QA Invalid Core copy";
+                    settings.ReplaceConnections(settings.Connections.Concat(new[] { copy, invalid,
+                        new InfluxDbConnection("qa-cancel", "QA Cancel (delayed fixture)", "127.0.0.1", cancelServer.Port, null, null, false, "fixture"),
+                        new InfluxDbConnection("qa-timeout", "QA Timeout (delayed fixture)", "127.0.0.1", timeoutServer.Port, null, null, false, "fixture") }));
                 }
-                catch (Exception ex) { failure = ex; }
-            });
-            thread.SetApartmentState(ApartmentState.STA); thread.Start();
-            if (!thread.Join(TimeSpan.FromMinutes(11))) throw new TimeoutException("Acceptance desktop did not close.");
-            if (failure != null) throw failure;
-            Assert.Empty(AppForm.ActiveSessions);
-            string metadata = File.ReadAllText(Path.Combine(root, "profiles", SettingsRepository.SettingsName));
-            foreach (var profile in profiles) { if (profile.Password != null) Assert.DoesNotContain(profile.Password, metadata); if (profile.Token != null) Assert.DoesNotContain(profile.Token, metadata); }
-            File.WriteAllText(Path.Combine(root, "host-result.json"), JsonConvert.SerializeObject(new { legacyMigrated = legacy.Retired, closedCleanly = true, manualReview = "Record observed cases separately; a closed window alone is not release acceptance." }, Formatting.Indented));
+                bool reloaded = false;
+                Exception failure = null;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        if (profileDialogs) ReviewProfileDialogs(profiles, settings);
+                        for (int phase = 0; phase < (extended ? 2 : 1); phase++)
+                        {
+                            var current = settings;
+                            if (phase == 1)
+                            {
+                                current = new AppSettings(new SettingsRepository(new SettingsFiles(Path.Combine(root, "profiles"))));
+                                current.LoadAll();
+                                Assert.Equal(AppSettings.TimeFormat24Hour, current.TimeFormat);
+                                foreach (var original in profiles)
+                                {
+                                    var loaded = current.Connections.Single(c => c.Id == original.Id);
+                                    Assert.Equal(original.Password, loaded.Password); Assert.Equal(original.Token, loaded.Token);
+                                }
+                                reloaded = true;
+                            }
+                            using (var form = new AppForm(current))
+                            using (var deadline = new System.Windows.Forms.Timer { Interval = extended ? 1200000 : 600000 })
+                            {
+                                form.Text = "InfluxDB Studio — ISOLATED ACCEPTANCE" + (phase == 1 ? " — RELOADED" : "");
+                                deadline.Tick += (sender, args) => { failure = new TimeoutException("Manual acceptance deadline exceeded."); form.Close(); };
+                                deadline.Start(); Application.Run(form);
+                            }
+                            if (failure != null) break;
+                        }
+                    }
+                    catch (Exception ex) { failure = ex; }
+                });
+                thread.SetApartmentState(ApartmentState.STA); thread.Start();
+                if (!thread.Join(TimeSpan.FromMinutes(profileDialogs ? 61 : extended ? 41 : 11))) throw new TimeoutException("Acceptance desktop did not close.");
+                if (failure != null) throw failure;
+                Assert.Empty(AppForm.ActiveSessions);
+                string metadata = File.ReadAllText(Path.Combine(root, "profiles", SettingsRepository.SettingsName));
+                foreach (var profile in profiles) { if (profile.Password != null) Assert.DoesNotContain(profile.Password, metadata); if (profile.Token != null) Assert.DoesNotContain(profile.Token, metadata); }
+                File.WriteAllText(Path.Combine(root, "host-result.json"), JsonConvert.SerializeObject(new { legacyMigrated = legacy.Retired, protectedProfilesReloaded = reloaded, closedCleanly = true, manualReview = "Record observed cases separately; a closed window alone is not release acceptance." }, Formatting.Indented));
+            }
         }
     }
 }
