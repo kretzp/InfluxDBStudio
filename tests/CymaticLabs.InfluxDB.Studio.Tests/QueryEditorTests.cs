@@ -13,6 +13,36 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
     [Trait("Suite", "Unit")]
     public sealed class QueryEditorTests
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Visible_editor_starts_below_headers_after_it_is_added_to_a_tab(bool core)
+        {
+            ExportTests.OnSta(() =>
+            {
+                using (var coreSession = new V3CoreSession(new InfluxDbConnection { Generation = InfluxGeneration.V3, Edition = InfluxEdition.V3Core, Endpoint = "http://127.0.0.1:8181", AuthMode = ConnectionAuthMode.Token, Token = "layout-test-only" }))
+                using (var form = new Form())
+                using (var tabs = new ExtendedTabControl { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(tabs);
+                    var editor = new QueryControl { EditorText = "SELECT * FROM temperature" };
+                    if (core) editor.Session = coreSession;
+                    tabs.AddTabWithControl("query", editor, null);
+                    form.Show(); Application.DoEvents();
+                    var native = QualificationEnvironment.Field<ScintillaNET.Scintilla>(editor, "queryEditor");
+                    Assert.True(native.Lines[0].Height > 0, "Text height: " + native.Lines[0].Height);
+                    Assert.True(native.TextWidth(32, editor.EditorText) > 0, "Text width: " + native.TextWidth(32, editor.EditorText));
+                    Assert.True(native.Styles[0].Visible);
+                    var tools = QualificationEnvironment.Field<ToolStrip>(editor, "queryTools");
+                    Assert.True(native.PointToScreen(System.Drawing.Point.Empty).Y >= tools.PointToScreen(new System.Drawing.Point(0, tools.Height)).Y,
+                        "The query toolbar covers the first editor line.");
+                    var hint = QualificationEnvironment.Field<Label>(editor, "coreLimits");
+                    if (core) Assert.True(native.PointToScreen(System.Drawing.Point.Empty).Y >= hint.PointToScreen(new System.Drawing.Point(0, hint.Height)).Y);
+                    Assert.True(native.ClientSize.Height > 0);
+                    Assert.Equal("SELECT * FROM temperature", native.Text);
+                }
+            });
+        }
         private sealed class SqlSession : IInfluxSession, IQueryService
         {
             public Func<QueryRequest, CancellationToken, Task<QueryResult>> Execute;

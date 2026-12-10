@@ -50,6 +50,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
             queryTools.Items.Add(cancelButton); queryTools.Items.Add(exportResultButton);
             Controls.Add(coreLimits); coreLimits.BringToFront();
             Controls.Add(queryTools); queryTools.BringToFront();
+            // Docking runs in reverse z-order: reserve header space before filling the editor.
+            splitContainer1.BringToFront();
             languages.SelectedIndexChanged += (sender, args) =>
             {
                 if (updatingLanguages) return;
