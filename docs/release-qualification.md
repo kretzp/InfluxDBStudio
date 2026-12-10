@@ -1,5 +1,10 @@
 # Qualification and CI (step 8)
 
+For the current .NET 10 runtime/deployment and its successful remote qualification,
+see [the migration record](dotnet10-migration.md). Historical .NET Framework desktop
+acceptance below remains tied to its recorded revision. Documentation screenshots are
+separate [isolated UI observations](img/current/README.md), not a new complete release sign-off.
+
 ## Automated gate
 
 ```powershell
@@ -10,8 +15,7 @@ The gate serially rebuilds Debug/Release in the normal output folders and runs U
 Integration V1/V2/V3 and Mixed for each configuration. Warnings are always errors;
 the compatibility switch never permits turning this off. Restore enforces locked
 PackageReference dependencies and audits all dependency levels. A separate live NuGet
-VulnerabilityInfo audit covers **both** the classic `packages.config` and the transitive
-test lock file. An unavailable feed fails the check; there is no offline green fallback.
+VulnerabilityInfo audit covers **both** application and test transitive lock files. An unavailable feed fails the check; there is no offline green fallback.
 
 Each run owns `tests/CymaticLabs.InfluxDB.Studio.Tests/TestResults/verification-<id>/`:
 JSON/Markdown summary, package audit, fresh xUnit XML copies, revision/dirty-state and
@@ -24,8 +28,8 @@ are not application qualification evidence.
 
 ### Connected topology
 
-One Windows x64 process runs full-framework MSBuild and the .NET Framework 4.6.2 xUnit
-runner. Docker Desktop's **Linux** engine publishes each short-lived server to a random
+One Windows x64 process uses the .NET 10 SDK and runs xUnit with the test project's
+.NET 10 Windows Desktop runtime configuration. Docker Desktop's **Linux** engine publishes each short-lived server to a random
 port on **127.0.0.1**. Thus Windows HTTP clients really reach the Linux servers; these
 are not unrelated Windows/Linux jobs with unreachable service URLs.
 
@@ -50,10 +54,11 @@ qualification rather than skipping a profile or rerunning a mutation automatical
 ## CI files and activation
 
 - `.github/workflows/build.yml`: hosted `windows-2025-vs2026` Debug/Release matrix,
-  .NET SDK 10, package audit, builds and Unit checks on push/PR/manual dispatch.
+  .NET SDK 10, package audit, builds and Unit checks on `master` push, PR and manual dispatch.
+  Feature-branch pushes do not start a second build alongside the PR checks.
 - `.github/workflows/qualification.yml`: explicitly dispatched, trusted self-hosted
   Windows x64 runner labeled `influxdb-studio-linux-docker`; runs the complete gate.
-  Use a dedicated runner with VS 2026 Build Tools, .NET desktop tools, .NET SDK 10,
+  Use a dedicated runner with .NET SDK 10 and the Windows Desktop Runtime,
   PowerShell 7, Git and working Docker Desktop Linux connectivity for that account.
   GitHub-hosted Windows service containers are not a substitute for this topology.
 - Official checkout/setup-dotnet/upload-artifact actions are pinned to verified full
@@ -103,7 +108,7 @@ where useful in an issue or release record:
    remain understandable. Inspect destructive native confirmations; cancel them and
    verify no resource changes occurred.
 
-**Current desktop status:** the editor regression and connected desktop smoke cases
+**Historical .NET Framework desktop status:** the editor regression and connected desktop smoke cases
 passed on 2026-12-10 for `f4000416bbc8feb446f221555ac5788f9f56abf3`.
 The toolbar had covered the first native editor line because of reverse docking order;
 the fill container now reserves header space correctly. Two layout regression cases

@@ -72,7 +72,13 @@ Evidence under the test project's ignored `TestResults/` directory:
 `verification-70048bf5bc4b4e59827beee95ea7ae94/summary.json`,
 `dotnet10-full-final.log` and `dotnet10-gate-contract.log`.
 The report records local uncommitted changes on `feature/dotnet10-migration` based on
-`aa259b6`; no remote CI for the migration has been run.
+`aa259b6`. Subsequently the committed migration `2d60218367f7fb1587f77f2565585939da541a83`
+passed [hosted Debug/Release](https://github.com/kretzp/InfluxDBStudio/actions/runs/48622283407),
+[PR checks](https://github.com/kretzp/InfluxDBStudio/actions/runs/48622352157) and
+[the full connected server gate](https://github.com/kretzp/InfluxDBStudio/actions/runs/48622376869)
+on a clean checkout, with the same 135 + 5 + 5 + 4 + 2 cases per configuration.
+[PR #2](https://github.com/kretzp/InfluxDBStudio/pull/2) merged the migration into `master`.
+The temporary runner was deregistered and removed after retaining reports.
 
 The older desktop acceptance and remote CI links in release-qualification.md describe
 the .NET Framework revision; they do not qualify this migration automatically.
