@@ -2,6 +2,8 @@ name: Connected server qualification
 # Trusted, dedicated Windows runner with Linux Docker connectivity; not fork PR execution.
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/influxdb-multiversion-qualification]
 permissions:
   contents: read
 concurrency:
