@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -14,6 +14,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
 {
     public partial class RunningQueriesControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadRunningQueries; } }
+
         #region Fields
 
         #endregion Fields
@@ -61,7 +63,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
                 queryEditor.ReadOnly = false;
                 queryEditor.Text = SelectedQuery.Query;
                 queryEditor.ReadOnly = true;
-                killQueryButton.Enabled = killQueryToolStripMenuItem.Enabled = true;
+                killQueryButton.Enabled = killQueryToolStripMenuItem.Enabled = Supports(InfluxCapability.KillQueries);
             }
         }
 
@@ -87,6 +89,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.KillQueries);
                 if (listView.SelectedItems.Count == 0) return;
                 var pid = ((InfluxDbRunningQuery)listView.SelectedItems[0].Tag).PID;
                 var response = await InfluxDbClient.KillQueryAsync(pid);
@@ -114,9 +117,9 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
 
         #region User Interface
 
-        void UpdateUIState()
+        protected override void UpdateUIState()
         {
-            killQueryButton.Enabled = killQueryToolStripMenuItem.Enabled = listView.SelectedItems.Count > 0;
+            killQueryButton.Enabled = killQueryToolStripMenuItem.Enabled = Supports(InfluxCapability.KillQueries) && listView.SelectedItems.Count > 0;
         }
 
         #endregion User Interface

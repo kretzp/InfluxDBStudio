@@ -1,0 +1,1 @@
+{"results":[{"statement_id":0,"series":[{"columns":["qid","query","database","duration","status"],"values":[[42,"SELECT * FROM temperature","studio_fixture","1s","running"]]}]}]}

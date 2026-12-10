@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -12,6 +12,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class InfluxDbUsersControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadUsers; } }
+
         #region Fields
 
         // The current selected privilege grant (if any).
@@ -175,6 +177,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageUsers);
                 // Clear dialog values
                 createUserDialog.ClearCreateValues();
 
@@ -223,6 +226,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManagePrivileges);
                 var user = SelectedUser;
                 if (user == null) return;
 
@@ -271,6 +275,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageUsers);
                 var user = SelectedUser;
                 if (user == null) return;
 
@@ -298,6 +303,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageUsers);
                 var user = SelectedUser;
                 if (user == null) return;
 
@@ -335,6 +341,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManagePrivileges);
                 var user = SelectedUser;
                 if (user == null) return;
 
@@ -388,6 +395,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManagePrivileges);
                 var user = SelectedUser;
                 if (user == null) return;
 
@@ -489,6 +497,11 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         // Binds to a user's privileges and displays them in the UI
         async Task BindToPrivileges(InfluxDbUser user)
         {
+            if (!Supports(InfluxCapability.ReadPrivileges))
+            {
+                grantsListView.Items.Clear();
+                return;
+            }
             grantsListView.Items.Clear();
             grantsListView.BeginUpdate();
 
@@ -542,25 +555,26 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         #region User Interface
 
         // Updates the state of the interface based on current selections and values
-        void UpdateUIState()
+        protected override void UpdateUIState()
         {
             // Users
+            createUserButton.Enabled = createUserToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageUsers);
             var user = SelectedUser;
-            editUserButton.Enabled = user != null;
-            changePasswordButton.Enabled = user != null;
-            dropUserButton.Enabled = user != null;
+            editUserButton.Enabled = Supports(InfluxCapability.ManagePrivileges) && (user != null);
+            changePasswordButton.Enabled = Supports(InfluxCapability.ManageUsers) && (user != null);
+            dropUserButton.Enabled = Supports(InfluxCapability.ManageUsers) && (user != null);
 
-            editUserToolStripMenuItem.Enabled = user != null;
-            changePasswordToolStripMenuItem.Enabled = user != null;
-            dropUserToolStripMenuItem.Enabled = user != null;
+            editUserToolStripMenuItem.Enabled = Supports(InfluxCapability.ManagePrivileges) && (user != null);
+            changePasswordToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageUsers) && (user != null);
+            dropUserToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageUsers) && (user != null);
 
             // Grants/Privileges
             var grant = SelectedPrivilegeGrant;
-            grantPrivilegeButton.Enabled = user != null;
-            editPrivilegeButton.Enabled = grant != null;
+            grantPrivilegeButton.Enabled = Supports(InfluxCapability.ManagePrivileges) && (user != null);
+            editPrivilegeButton.Enabled = Supports(InfluxCapability.ManagePrivileges) && (grant != null);
 
-            grantPrivilegeToolStripMenuItem.Enabled = user != null;
-            editPrivilegeToolStripMenuItem.Enabled = grant != null;
+            grantPrivilegeToolStripMenuItem.Enabled = Supports(InfluxCapability.ManagePrivileges) && (user != null);
+            editPrivilegeToolStripMenuItem.Enabled = Supports(InfluxCapability.ManagePrivileges) && (grant != null);
         }
 
         #endregion User Interface

@@ -1,104 +1,113 @@
-﻿using Newtonsoft.Json;
+using System;
+using System.Security.Cryptography;
+using System.Text;
+using Newtonsoft.Json;
 
 namespace CymaticLabs.InfluxDB.Data
 {
-    /// <summary>
-    /// Represents the connection information required to connect to a specific InfluxDB server.
-    /// </summary>
+    public enum ConnectionAuthMode { Anonymous = 0, Basic = 1, Token = 2 }
+
     public class InfluxDbConnection
     {
-        #region Fields
-
-        #endregion Fields
-
-        #region Properties
-
-        /// <summary>
-        /// Sets the unique ID of the connction instance. Ideally this value
-        /// does not changed once assigned.
-        /// </summary>
+        private string endpoint;
+        private string passwordValue;
+        private string tokenValue;
+        private string passwordBinding;
+        private string tokenBinding;
         public string Id { get; set; }
-
-        /// <summary>
-        /// Gets or sets the human-readable name of the connection.
-        /// </summary>
         public string Name { get; set; }
-
-        /// <summary>
-        /// Gets or sets the host URL for the InfluxDB server to connect to.
-        /// </summary>
         public string Host { get; set; }
-
-        /// <summary>
-        /// Gets or sets the port number to use when connecting to the InfluxDB server.
-        /// </summary>
         public ushort Port { get; set; }
-
-        /// <summary>
-        /// The name of the preferred database to use (optional).
-        /// </summary>
         public string Database { get; set; }
-
-        /// <summary>
-        /// Gets or sets the username to use when connecting to the InfluxDB server.
-        /// </summary>
         public string Username { get; set; }
-
-        /// <summary>
-        /// Gets or sets the password to use when connecting to the InfluxDB server.
-        /// </summary>
-        public string Password { get; set; }
-
-        /// <summary>
-        /// Gets whether or not to use SSL to communicate with the InfluxDB server.
-        /// </summary>
         public bool UseSsl { get; set; }
-
-        /// <summary>
-        /// Gets the combined/unified host connection string including protocol and port number for
-        /// HTTP API access to the InfluxDB server.
-        /// </summary>
+        public InfluxGeneration Generation { get; set; } = InfluxGeneration.V1;
+        public InfluxEdition Edition { get; set; } = InfluxEdition.LegacyV1;
+        public ConnectionAuthMode AuthMode { get; set; } = ConnectionAuthMode.Anonymous;
+        public string Endpoint
+        {
+            get { return string.IsNullOrWhiteSpace(endpoint) ? string.Format("{0}://{1}:{2}", UseSsl ? "https" : "http", Host, Port == 0 ? 8086 : Port) : endpoint; }
+            set { endpoint = value; }
+        }
+        public string Organization { get; set; }
+        public string OrganizationId { get; set; }
+        public string Bucket { get; set; }
+        public string BucketId { get; set; }
+        public string RetentionPolicy { get; set; }
+        public string SecretReference { get; set; }
         [JsonIgnore]
-        public string HttpConnectionString
+        public string Password
         {
-            get
-            {
-                return string.Format("{0}://{1}:{2}", UseSsl ? "https" : "http", Host, Port);
-            }
+            get { return passwordBinding == CredentialBinding() && AuthMode == ConnectionAuthMode.Basic ? passwordValue : null; }
+            set { passwordValue = string.IsNullOrEmpty(value) ? null : value; passwordBinding = CredentialBinding(); }
         }
-
-        #endregion Properties
-
-        #region Constructors
-
-        /// <summary>
-        /// Creates an InfluxDB connection with the provided configuration details.
-        /// </summary>
-        /// <param name="id">A unique ID to assign the connection.</param>
-        /// <param name="name">The human-readable name for the connection.</param>
-        /// <param name="host">The host URL for the InfluxDB server to connect to.</param>
-        /// <param name="port">The port number to use when connecting to the InfluxDB server.</param>
-        /// <param name="username">The username to use when connecting to the InfluxDB server.</param>
-        /// <param name="password">The password to use when connecting to the InfluxDB server.</param>
-        /// <param name="useSsl">Whether or not to use SSL to communicate with the InfluxDB server.</param>
-        /// <param name="database">The name of the preferred database to use (optional).</param>
-        public InfluxDbConnection(string id, string name, string host, ushort port, 
-            string username, string password, bool useSsl = true, string database = null)
+        [JsonIgnore]
+        public string Token
         {
-            Id = id;
-            Name = name;
-            Host = host;
-            Port = port;
-            Username = username;
+            get { return tokenBinding == CredentialBinding() && AuthMode == ConnectionAuthMode.Token ? tokenValue : null; }
+            set { tokenValue = string.IsNullOrEmpty(value) ? null : value; tokenBinding = CredentialBinding(); }
+        }
+        [JsonIgnore]
+        public bool NeedsSecret { get { return AuthMode == ConnectionAuthMode.Basic ? string.IsNullOrEmpty(Password) : AuthMode == ConnectionAuthMode.Token && string.IsNullOrEmpty(Token); } }
+        [JsonIgnore]
+        public ServerProfile Profile { get { return new ServerProfile(Generation, Edition); } }
+        [JsonIgnore]
+        public string HttpConnectionString { get { return EndpointUri().AbsoluteUri.TrimEnd('/'); } }
+
+        [JsonConstructor]
+        public InfluxDbConnection() { }
+
+        public InfluxDbConnection(string id, string name, string host, ushort port, string username, string password, bool useSsl = true, string database = null)
+        {
+            Id = id; Name = name; Host = host; Port = port; Username = username;
+            UseSsl = useSsl; Database = database;
+            AuthMode = string.IsNullOrEmpty(username) ? ConnectionAuthMode.Anonymous : ConnectionAuthMode.Basic;
             Password = password;
-            UseSsl = useSsl;
-            Database = database;
         }
 
-        #endregion Constructors
+        public Uri EndpointUri()
+        {
+            Uri uri;
+            if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out uri) || (uri.Scheme != "http" && uri.Scheme != "https")
+                || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo)
+                || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+                throw new ArgumentException("Enter an HTTP or HTTPS server URL without credentials, query or fragment.");
+            return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
+        }
 
-        #region Methods
+        internal string CredentialBinding()
+        {
+            var identity = JsonConvert.SerializeObject(new object[] { (int)Generation, (int)Edition, (int)AuthMode,
+                Endpoint, Username ?? "", Organization ?? "", OrganizationId ?? "" });
+            using (var hash = SHA256.Create()) return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(identity)));
+        }
 
-        #endregion Methods
+        public void Validate()
+        {
+            EndpointUri();
+            Guid reference;
+            if (!string.IsNullOrEmpty(SecretReference) && !Guid.TryParseExact(SecretReference, "N", out reference))
+                throw new ArgumentException("Invalid stored credential reference.");
+            if (!Enum.IsDefined(typeof(InfluxGeneration), Generation) || !Enum.IsDefined(typeof(InfluxEdition), Edition)
+                || !Enum.IsDefined(typeof(ConnectionAuthMode), AuthMode)) throw new ArgumentException("Unknown connection profile.");
+            if (!((Generation == InfluxGeneration.V1 && Edition == InfluxEdition.LegacyV1)
+                || (Generation == InfluxGeneration.V2 && Edition == InfluxEdition.OssV2)
+                || (Generation == InfluxGeneration.V3 && Edition == InfluxEdition.V3Core))) throw new ArgumentException("The selected generation and edition do not match.");
+            if (Generation == InfluxGeneration.V1 && AuthMode == ConnectionAuthMode.Token
+                || Generation != InfluxGeneration.V1 && AuthMode == ConnectionAuthMode.Basic) throw new ArgumentException("The authentication mode does not match the profile.");
+        }
+
+        public InfluxDbConnection Copy(bool includeSecrets = true)
+        {
+            var copy = JsonConvert.DeserializeObject<InfluxDbConnection>(JsonConvert.SerializeObject(this));
+            if (includeSecrets) { copy.Password = Password; copy.Token = Token; }
+            return copy;
+        }
+
+        public void ClearCredentials()
+        {
+            passwordValue = tokenValue = passwordBinding = tokenBinding = null;
+            SecretReference = null;
+        }
     }
 }

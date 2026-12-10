@@ -307,6 +307,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
 
             // Remove tab
             TabPages.Remove(tab);
+            tab.Dispose();
 
             // Notify
             if (TabClosed != null) TabClosed(this, tab);

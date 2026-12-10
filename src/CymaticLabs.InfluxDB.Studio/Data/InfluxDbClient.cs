@@ -9,6 +9,13 @@ namespace CymaticLabs.InfluxDB.Data
     /// </summary>
     public abstract class InfluxDbClient
     {
+        public virtual ServerProfile Profile { get { return ServerProfile.Unknown; } }
+        public virtual ServerCapabilities Capabilities { get { return ServerCapabilities.None; } }
+
+        public void RequireCapability(InfluxCapability capability)
+        {
+            if (!Capabilities.Supports(capability)) throw new CapabilityNotSupportedException(capability);
+        }
         #region Fields
 
         #endregion Fields

@@ -1,0 +1,1 @@
+{"results":[{"statement_id":0,"series":[{"name":"temperature","tags":{"room":"Küche"},"columns":["time","value","active","note"],"values":[["2020-01-01T00:00:00.123456789Z",21.5,true,null],["2020-01-01T00:01:00Z",22.5,false,"warm"]]},{"name":"temperature","tags":{"room":"office"},"columns":["time","value"],"values":[["2020-01-01T00:00:00Z",19.5]]}]}]}

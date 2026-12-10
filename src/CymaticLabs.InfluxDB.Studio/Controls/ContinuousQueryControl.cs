@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading.Tasks;
@@ -14,6 +14,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class ContinuousQueryControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadContinuousQueries; } }
+
         #region Fields
 
         // Dialog used to create new continuous queries
@@ -112,6 +114,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageContinuousQueries);
                 // Pass client connection down
                 createCqDialog.ResetCqForm();
                 createCqDialog.InfluxDbClient = InfluxDbClient;
@@ -151,6 +154,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageContinuousQueries);
                 if (SelectedCq == null || Database == null) return;
 
                 // Confirm Drop
@@ -181,6 +185,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         // Runs a Back Fill query
         async Task RunBackFill()
         {
+            if (!Supports(InfluxCapability.Backfill)) return;
             await AppForm.RunBackFill();
         }
 
@@ -189,9 +194,11 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         #region User Interface
 
         // Updates the UI state
-        void UpdateUIState()
+        protected override void UpdateUIState()
         {
-            dropCqButton.Enabled = listView.SelectedItems.Count == 1;
+            createCqButton.Enabled = createCQToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageContinuousQueries);
+            backFillButton.Enabled = Supports(InfluxCapability.Backfill);
+            dropCqButton.Enabled = Supports(InfluxCapability.ManageContinuousQueries) && listView.SelectedItems.Count == 1;
             dropCQToolStripMenuItem.Enabled = dropCqButton.Enabled;
         }
 

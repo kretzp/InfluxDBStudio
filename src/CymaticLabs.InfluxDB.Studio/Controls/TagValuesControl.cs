@@ -1,4 +1,5 @@
-﻿using System;
+using CymaticLabs.InfluxDB.Data;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -10,6 +11,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class TagValuesControl : MeasurementControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadSchema; } }
+
         #region Fields
 
         #endregion Fields

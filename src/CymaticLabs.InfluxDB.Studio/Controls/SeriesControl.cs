@@ -1,4 +1,5 @@
-﻿using System;
+using CymaticLabs.InfluxDB.Data;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,6 +12,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class SeriesControl : MeasurementControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadSeries; } }
+
         #region Fields
 
         #endregion Fields

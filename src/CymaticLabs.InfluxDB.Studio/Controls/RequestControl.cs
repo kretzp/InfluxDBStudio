@@ -24,7 +24,34 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// Gets or sets the <see cref="InfluxDB.InfluxDbClient">InfluxDB connection</see> associated
         /// with the request.
         /// </summary>
-        public InfluxDbClient InfluxDbClient { get; set; }
+        private InfluxDbClient influxDbClient;
+        private IInfluxSession session;
+        public InfluxDbClient InfluxDbClient
+        {
+            get { return influxDbClient; }
+            set { influxDbClient = value; session = value as IInfluxSession; UpdateUIState(); NotifyAvailabilityChanged(); }
+        }
+
+        public IInfluxSession Session
+        {
+            get { return session; }
+            set { session = value; influxDbClient = value as InfluxDbClient; UpdateUIState(); NotifyAvailabilityChanged(); }
+        }
+        public bool IsExecuting { get; protected set; }
+        public event System.EventHandler AvailabilityChanged;
+        protected void NotifyAvailabilityChanged() { var handler = AvailabilityChanged; if (handler != null) handler(this, System.EventArgs.Empty); }
+        public void RequireCapability(InfluxCapability capability)
+        {
+            if (!Supports(capability)) throw new CapabilityNotSupportedException(capability);
+        }
+        public virtual InfluxCapability RequiredCapability { get { return InfluxCapability.Unknown; } }
+
+        protected bool Supports(InfluxCapability capability)
+        {
+            return Session != null && Session.Capabilities.Supports(capability);
+        }
+
+        protected virtual void UpdateUIState() { }
 
         /// <summary>
         /// Gets or sets the name of the database associated with the request.

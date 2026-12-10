@@ -12,12 +12,14 @@ namespace CymaticLabs.InfluxDB.Data
     /// <summary>
     /// InfluxData.NET implementation.
     /// </summary>
-    public class InfluxDataNetClient : InfluxDbClient
+    internal class InfluxDataNetClient : InfluxDbClient, IDisposable
     {
         #region Fields
 
         // The underlying InfluxData.NET client connection
         private InfluxData.Net.InfluxDb.InfluxDbClient influx;
+        private readonly System.Net.Http.HttpClient httpClient;
+        private readonly System.Net.Http.HttpClient queryHttpClient;
 
         #endregion Fields
 
@@ -31,14 +33,26 @@ namespace CymaticLabs.InfluxDB.Data
         /// Creates an InfluxDB client using the given InfluxDB connection information.
         /// </summary>
         /// <param name="connection">The InfluxDB connection configuration to use with the client.</param>
-        public InfluxDataNetClient(InfluxDbConnection connection) :
+        public InfluxDataNetClient(InfluxDbConnection connection, ConnectionTlsPolicy tlsPolicy) :
             base(connection)
         {
             // Create the underlying concrete client
             var c = connection;
+            var authorization = c.AuthMode == ConnectionAuthMode.Basic
+                ? new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes((c.Username ?? "") + ":" + (c.Password ?? "")))) : null;
+            httpClient = ConnectionTransport.Create(tlsPolicy, c.EndpointUri(), authorization, true);
+            queryHttpClient = ConnectionTransport.Create(tlsPolicy, c.EndpointUri(), authorization, true);
+            queryHttpClient.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+            influx = new InfluxData.Net.InfluxDb.InfluxDbClient(c.EndpointUri().GetLeftPart(UriPartial.Authority),
+                c.AuthMode == ConnectionAuthMode.Basic ? c.Username ?? "" : "",
+                c.AuthMode == ConnectionAuthMode.Basic ? c.Password ?? "" : "", InfluxDbVersion.Latest, httpClient: httpClient);
+        }
 
-            influx = new InfluxData.Net.InfluxDb.InfluxDbClient(c.HttpConnectionString, 
-                c.Username, c.Password, InfluxDbVersion.Latest);
+        public void Dispose() { httpClient.Dispose(); queryHttpClient.Dispose(); }
+
+        internal Task<QueryResult> ExecuteQueryAsync(QueryRequest request, System.Threading.CancellationToken cancellation)
+        {
+            return V1QueryReader.ExecuteAsync(queryHttpClient, Connection.EndpointUri(), request, cancellation);
         }
 
         #endregion Constructors
