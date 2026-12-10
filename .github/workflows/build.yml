@@ -1,5 +1,11 @@
 name: Windows build and unit tests
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Feature branches are checked through their pull request, avoiding a second
+  # run for the same update. Keep push checks for the integrated master branch.
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
