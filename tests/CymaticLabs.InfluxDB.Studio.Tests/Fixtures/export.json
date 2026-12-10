@@ -1,0 +1,4 @@
+[
+  {"time":"2020-01-01T00:00:00Z","value":21.5,"active":true,"note":null},
+  {"time":"2020-01-01T00:01:00Z","value":22.5,"active":false,"note":"warm"}
+]

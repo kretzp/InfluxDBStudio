@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using CymaticLabs.InfluxDB.Data;
 
@@ -9,6 +9,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class DiagnosticsControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.Diagnostics; } }
+
         #region Fields
 
         #endregion Fields

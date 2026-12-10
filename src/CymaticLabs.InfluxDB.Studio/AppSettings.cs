@@ -1,208 +1,55 @@
-﻿using System;
 using System.Collections.Generic;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using CymaticLabs.InfluxDB.Data;
+using Newtonsoft.Json;
 
 namespace CymaticLabs.InfluxDB.Studio
 {
-    /// <summary>
-    /// Intermediate object used to import or export application settings.
-    /// </summary>
     public class AppSettings
     {
-        #region Fields
-
-        /// <summary>
-        /// Time format string for 12 hour time.
-        /// </summary>
         public const string TimeFormat12Hour = "hh:mm:ss tt";
-
-        /// <summary>
-        /// Time format string for 24 hour time.
-        /// </summary>
         public const string TimeFormat24Hour = "HH:mm:ss";
-
-        /// <summary>
-        /// Date format string for day-first dates.
-        /// </summary>
         public const string DateFormatDay = "d/MM/yyyy";
-
-        /// <summary>
-        /// Date format string for month-first dates.
-        /// </summary>
         public const string DateFormatMonth = "M/dd/yyyy";
+        private readonly SettingsRepository repository;
+        public int SchemaVersion { get { return SettingsRepository.CurrentSchema; } }
+        public string Version { get { return GetType().Assembly.GetName().Version.ToString(); } }
+        public string TimeFormat { get; set; } = TimeFormat12Hour;
+        public string DateFormat { get; set; } = DateFormatMonth;
+        public bool AllowUntrustedSsl { get; set; }
+        public List<InfluxDbConnection> Connections { get; set; } = new List<InfluxDbConnection>();
+        [JsonIgnore]
+        public bool IsLoaded { get; private set; }
 
-        // Whether or not to allow untrusted SSL certificates
-        bool allowUntrustedSsl = false;
-
-        // Internal app time format setting
-        string timeFormat;
-
-        // Internal app date format setting
-        string dateFormat;
-
-        #endregion Fields
-
-        #region Properties
-
-        /// <summary>
-        /// Gets or sets the application version the settings are for/from.
-        /// </summary>
-        public string Version { get; private set; }
-
-        /// <summary>
-        /// Gets the current time format setting.
-        /// </summary>
-        public string TimeFormat
+        public AppSettings() : this(SettingsRepository.CreateDefault()) { }
+        internal AppSettings(SettingsRepository repository) { this.repository = repository; }
+        private void Assign(AppSettings settings)
         {
-            get { return timeFormat; }
-
-            set
-            {
-                if (timeFormat != value)
-                {
-                    timeFormat = value;
-                    Properties.Settings.Default.TimeFormat = timeFormat;
-                    Properties.Settings.Default.Save(); // update settings file
-                }
-            }
+            TimeFormat = settings.TimeFormat;
+            DateFormat = settings.DateFormat;
+            AllowUntrustedSsl = settings.AllowUntrustedSsl;
+            Connections = settings.Connections;
+            IsLoaded = true;
         }
-
-        /// <summary>
-        /// Gets the current date format setting.
-        /// </summary>
-        public string DateFormat
+        public void LoadAll() { Assign(repository.Load()); }
+        public void LoadConnections() { LoadAll(); }
+        public void SaveAll() { Assign(repository.Save(this)); }
+        public void SaveConnections() { SaveAll(); }
+        public string ExportJson()
         {
-            get { return dateFormat; }
-
-            set
-            {
-                if (dateFormat != value)
-                {
-                    dateFormat = value;
-                    Properties.Settings.Default.DateFormat = dateFormat;
-                    Properties.Settings.Default.Save(); // update settings file
-                }
-            }
+            if (!IsLoaded) throw new System.InvalidOperationException("Load the settings before exporting.");
+            return SettingsRepository.Export(this);
         }
-
-        /// <summary>
-        /// Gets or sets whether or not the application should allow untrusted SSL certificates
-        /// when communicating to InfluxDB servers.
-        /// </summary>
-        public bool AllowUntrustedSsl
+        public void RestorePrevious() { Assign(repository.RestorePrevious()); }
+        public void ImportJson(string json)
         {
-            get { return allowUntrustedSsl; }
-
-            set
-            {
-                if (allowUntrustedSsl != value)
-                {
-                    allowUntrustedSsl = value;
-                    Properties.Settings.Default.AllowUntrustedSsl = allowUntrustedSsl;
-                    Properties.Settings.Default.Save(); // update settings file
-                }
-            }
+            var candidate = SettingsRepository.Parse(json, true);
+            Assign(repository.Save(candidate));
         }
-
-        /// <summary>
-        /// Gets or sets the available InfluxDB connections.
-        /// </summary>
-        public List<InfluxDbConnection> Connections { get; set; }
-
-        #endregion Properties
-
-        #region Constructors
-
-        public AppSettings()
+        public void ReplaceConnections(IEnumerable<InfluxDbConnection> connections)
         {
-            // Initialize default settings
-            timeFormat = TimeFormat12Hour;
-            dateFormat = DateFormatMonth;
-            allowUntrustedSsl = false;
-            Connections = new List<InfluxDbConnection>();
-
-            // Set the version string
-            Version = GetType().Assembly.GetName().Version.ToString();
-
-            // Upgrade settings as needed
-            Properties.Settings.Default.Upgrade();
+            var candidate = new AppSettings(null) { TimeFormat = TimeFormat, DateFormat = DateFormat, AllowUntrustedSsl = AllowUntrustedSsl,
+                Connections = new List<InfluxDbConnection>(connections) };
+            Assign(repository.Save(candidate));
         }
-
-        #endregion Constructors
-
-        #region Methods
-
-        /// <summary>
-        /// Loads settings from disk.
-        /// </summary>
-        public void LoadAll()
-        {
-            timeFormat = Properties.Settings.Default.TimeFormat;
-            dateFormat = Properties.Settings.Default.DateFormat;
-            allowUntrustedSsl = Properties.Settings.Default.AllowUntrustedSsl;
-            LoadConnections();
-        }
-
-        /// <summary>
-        /// Saves all current settings ti disk.
-        /// </summary>
-        public void SaveAll()
-        {
-            Properties.Settings.Default.TimeFormat = TimeFormat;
-            Properties.Settings.Default.DateFormat = DateFormat;
-            Properties.Settings.Default.AllowUntrustedSsl = AllowUntrustedSsl;
-            SaveConnections();
-        }
-
-        /// <summary>
-        /// Loads all connections data from disk.
-        /// </summary>
-        public void LoadConnections()
-        {
-            var json = Properties.Settings.Default.ConnectionsJson;
-            var loadedConnections = Newtonsoft.Json.JsonConvert.DeserializeObject(json);
-            Connections = new List<InfluxDbConnection>();
-
-            if (loadedConnections is JArray)
-            {
-                var array = (JArray)loadedConnections;
-
-                foreach (var item in array)
-                {
-                    try
-                    {
-                        // Convert to connection object
-                        var connection = item.ToObject<InfluxDbConnection>();
-                        if (connection != null) Connections.Add(connection);
-                    }
-                    catch (Exception ex)
-                    {
-                        AppForm.DisplayException(ex);
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Saves current connection data to disk.
-        /// </summary>
-        public void SaveConnections()
-        {
-            try
-            {
-                // Save to disk
-                var json = JsonConvert.SerializeObject(Connections);
-                Properties.Settings.Default.ConnectionsJson = json;
-                Properties.Settings.Default.Save();
-            }
-            catch (Exception ex)
-            {
-                AppForm.DisplayException(ex);
-            }
-        }
-
-        #endregion Methods
     }
 }

@@ -51,6 +51,8 @@ namespace CymaticLabs.InfluxDB.Studio
 
         // Singleton instance
         static AppForm instance;
+        private ToolStripButton nativeResourcesButton;
+        private ToolStripMenuItem nativeResourcesMenuItem;
 
         // The connections dialog used to manage connections
         ManageConnectionsDialog manageConnectionsDialog;
@@ -82,6 +84,8 @@ namespace CymaticLabs.InfluxDB.Studio
         /// Gets the list of currently active InfluxDB client connections.
         /// </summary>
         public static List<InfluxDbClient> ActiveClients { get; private set; }
+        private static readonly List<IInfluxSession> additionalSessions = new List<IInfluxSession>();
+        public static IEnumerable<IInfluxSession> ActiveSessions { get { return ActiveClients.OfType<IInfluxSession>().Concat(additionalSessions); } }
 
         /// <summary>
         /// The global tab context menu used for closing tabs with extended options.
@@ -92,11 +96,22 @@ namespace CymaticLabs.InfluxDB.Studio
 
         #region Constructors
 
-        public AppForm()
+        public AppForm() : this(true) { }
+        internal AppForm(AppSettings settings) : this(true, settings) { }
+
+        internal AppForm(bool initializeApplication) : this(initializeApplication, null) { }
+        private AppForm(bool initializeApplication, AppSettings settings)
         {
+            if (!initializeApplication)
+            {
+                ActiveClients = new List<InfluxDbClient>();
+                InitializeComponent();
+                InitializeNativeResources();
+                return;
+            }
             // Setup static properties
             instance = this;
-            Settings = new AppSettings();
+            Settings = settings ?? new AppSettings();
 
             // Enable logging
             Log = LogManager.GetLogger("AppLogger");
@@ -104,6 +119,21 @@ namespace CymaticLabs.InfluxDB.Studio
             // Setup container for active database connection clients
             ActiveClients = new List<InfluxDbClient>();
             InitializeComponent();
+            InitializeNativeResources();
+
+            var restoreSettings = new ToolStripMenuItem("Restore previous settings");
+            restoreSettings.Click += (sender, args) =>
+            {
+                if (MessageBox.Show("Restore the previous local settings backup? Open connections will be closed.", "Restore Settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                try
+                {
+                    Settings.RestorePrevious();
+                    foreach (TreeNode node in connectionsTreeView.Nodes.Cast<TreeNode>().ToArray()) Disconnect(node);
+                    ApplySettings();
+                }
+                catch (Exception ex) { DisplayException(ex); }
+            };
+            fileToolStripMenuItem.DropDownItems.Insert(2, restoreSettings);
 
             // Create dialog windows
             aboutDialog = new AboutDialog();
@@ -116,6 +146,36 @@ namespace CymaticLabs.InfluxDB.Studio
         }
 
         #endregion Constructors
+
+        private void InitializeNativeResources()
+        {
+            nativeResourcesButton = new ToolStripButton("Native resources…") { Enabled = false };
+            nativeResourcesMenuItem = new ToolStripMenuItem("Native resources…") { Enabled = false };
+            toolStrip.Items.Add(nativeResourcesButton); connectionsContextMenu.Items.Add(nativeResourcesMenuItem);
+            nativeResourcesButton.Click += async (sender, args) => await ShowNativeResourcesAsync();
+            nativeResourcesMenuItem.Click += async (sender, args) => await ShowNativeResourcesAsync();
+        }
+        private async Task ShowNativeResourcesAsync()
+        {
+            var root = connectionsTreeView.SelectedNode; if (root == null) return;
+            while (root.Parent != null) root = root.Parent;
+            var session = GetSession(GetConnection(root));
+            if (session == null || !(session is IBucketAdministration || session is ICoreAdministration)) return;
+            try
+            {
+                using (var dialog = new NativeResourcesDialog(session)) dialog.ShowDialog(this);
+                await RefreshConnection(root);
+            }
+            catch (Exception ex) { DisplayException(ex); }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            foreach (var session in ActiveSessions.ToArray()) session.Dispose();
+            additionalSessions.Clear();
+            ActiveClients.Clear();
+            base.OnFormClosed(e);
+        }
 
         #region Event Handlers
 
@@ -134,7 +194,8 @@ namespace CymaticLabs.InfluxDB.Studio
             connectionsTreeView.Nodes.Clear();
 
             // Load current application settings
-            Settings.LoadAll();
+            try { Settings.LoadAll(); }
+            catch (Exception ex) { DisplayException(ex); return; }
 
             // Apply the settings to the application
             ApplySettings();
@@ -211,24 +272,33 @@ namespace CymaticLabs.InfluxDB.Studio
 
         #region Settings
 
+        private void SavePreference(Action change)
+        {
+            try { change(); if (Settings.IsLoaded) Settings.SaveAll(); }
+            catch (Exception ex) { DisplayException(ex); }
+        }
         // Handles Settings -> Allow Untrusted SSL Certificates
         private void allowUntrustedSSLToolStripMenuItem_CheckedChanged(object sender, EventArgs e)
         {
             var allowUntrustedSsl = allowUntrustedSSLToolStripMenuItem.Checked;
-            SslIgnoreValidator.AllowUntrusted = allowUntrustedSsl;
-            Settings.AllowUntrustedSsl = allowUntrustedSsl;
+            V1TlsDefaults.AllowUntrusted = allowUntrustedSsl;
+            foreach (var session in ActiveClients.OfType<V1Session>())
+                session.TlsPolicy.AllowUntrustedCertificates = allowUntrustedSsl;
+            if (Settings.AllowUntrustedSsl != allowUntrustedSsl) SavePreference(() => Settings.AllowUntrustedSsl = allowUntrustedSsl);
         }
 
         // Handles Settings -> Time Format -> change of time format
         private void timeFormatComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
-            Settings.TimeFormat = timeFormatComboBox.SelectedIndex == 0 ? AppSettings.TimeFormat12Hour : AppSettings.TimeFormat24Hour;
+            var format = timeFormatComboBox.SelectedIndex == 0 ? AppSettings.TimeFormat12Hour : AppSettings.TimeFormat24Hour;
+            if (Settings.TimeFormat != format) SavePreference(() => Settings.TimeFormat = format);
         }
 
         // Handles Settings -> Date Format -> change of date format
         private void dateFormatComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
-            Settings.DateFormat = dateFormatComboBox.SelectedIndex == 0 ? AppSettings.DateFormatMonth : AppSettings.DateFormatDay;
+            var format = dateFormatComboBox.SelectedIndex == 0 ? AppSettings.DateFormatMonth : AppSettings.DateFormatDay;
+            if (Settings.DateFormat != format) SavePreference(() => Settings.DateFormat = format);
         }
 
         #endregion Settings
@@ -581,6 +651,27 @@ namespace CymaticLabs.InfluxDB.Studio
             await ShowSeries(node);
         }
 
+        async Task ShowNativeSchema(TreeNode node, SchemaKind kind)
+        {
+            var session = GetSession(GetConnection(node));
+            var query = new QueryControl { Session = session, Database = node.Parent.Text };
+            if (session is V3CoreSession)
+            {
+                query.SelectedLanguage = kind == SchemaKind.FieldKeys ? QueryLanguage.Sql : QueryLanguage.InfluxQL;
+                query.EditorText = V3CoreSession.SchemaQuery(node.Text, kind);
+            }
+            else
+            {
+                query.SelectedLanguage = QueryLanguage.Flux;
+                query.EditorText = V2Session.SchemaQuery(node.Parent.Text, node.Text, kind);
+            }
+            query.AvailabilityChanged += (sender, args) => UpdateUIState();
+            tabControl.AddTabWithControl(session.Connection.Name + "." + kind, query, Properties.Resources.RunQuery);
+            UpdateUIState();
+            // Tag values needs a user-selected tag key in the editable query.
+            if (kind != SchemaKind.TagValues) await query.ExecuteRequestAsync();
+        }
+
         // Measurement -> Tag Keys
         private async void tagKeysToolStripMenuItem_Click(object sender, EventArgs e)
         {
@@ -665,10 +756,7 @@ namespace CymaticLabs.InfluxDB.Studio
                 }
 
                 // Add to the global list
-                Settings.Connections.Add(connection);
-
-                // Save connection data
-                Settings.SaveConnections();
+                Settings.ReplaceConnections(Settings.Connections.Concat(new[] { connection }));
             }
             catch (Exception ex)
             {
@@ -678,12 +766,11 @@ namespace CymaticLabs.InfluxDB.Studio
             
 
         // Handles the update of a connection
-        private async void ManageConnectionsDialog_ConnectionUpdated(InfluxDbConnection connection)
+        private void ManageConnectionsDialog_ConnectionUpdated(InfluxDbConnection connection)
         {
             try
             {
-                // Save connection data
-                Settings.SaveConnections();
+                Settings.ReplaceConnections(Settings.Connections.Select(c => c.Id == connection.Id ? connection : c));
 
                 // Go through active connection and update the matching connection in the UI if found
                 foreach (TreeNode node in connectionsTreeView.Nodes)
@@ -692,7 +779,7 @@ namespace CymaticLabs.InfluxDB.Studio
 
                     if (c.Id == connection.Id || c == connection)
                     {
-                        await RenderConnectionDetails(node, connection, true);
+                        Disconnect(node); // Reconnect explicitly after an identity/profile change.
                         break;
                     }
                 }
@@ -708,23 +795,12 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
-                // Remove the connection from the global list
-                foreach (var c in Settings.Connections)
-                {
-                    if (c.Id == connection.Id)
-                    {
-                        Settings.Connections.Remove(c);
-                        break;
-                    }
-                }
-
-                // Save connection data
-                Settings.SaveConnections();
+                Settings.ReplaceConnections(Settings.Connections.Where(c => c.Id != connection.Id));
 
                 // Remove from UI
                 foreach (TreeNode node in connectionsTreeView.Nodes)
                 {
-                    if (node.Text == connection.Name)
+                    if ((node.Tag as InfluxDbConnection)?.Id == connection.Id)
                     {
                         Disconnect(node);
                         break;
@@ -759,10 +835,8 @@ namespace CymaticLabs.InfluxDB.Studio
                     var json = File.ReadAllText(openFileDialog.FileName);
 
                     // Convert to app settings object
-                    Settings = JsonConvert.DeserializeObject<AppSettings>(json);
-
-                    // Save to disk
-                    Settings.SaveAll();
+                    Settings.ImportJson(json);
+                    foreach (TreeNode node in connectionsTreeView.Nodes.Cast<TreeNode>().ToArray()) Disconnect(node);
 
                     // Apply Settings
                     ApplySettings();
@@ -786,7 +860,7 @@ namespace CymaticLabs.InfluxDB.Studio
                 if (saveFileDialog.ShowDialog() == DialogResult.OK)
                 {
                     // Serialize to JSON
-                    var json = JsonConvert.SerializeObject(Settings, Formatting.Indented);
+                    var json = Settings.ExportJson();
 
                     // Write to file
                     File.WriteAllText(saveFileDialog.FileName, json);
@@ -813,7 +887,7 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 // Get the connection and client for this node
                 var connection = GetConnection(node);
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 switch (GetNodeType(node))
                 {
@@ -843,7 +917,7 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 // Get the connection and client for the node
                 var connection = GetConnection(node);
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 // Add a placeholder
                 var placeholderNode = CreateTreeNode("loading...", InfluxDbNodeTypes.LoadingPlacholder);
@@ -863,6 +937,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ManageDatabases);
                 // Get the selected connection
                 var connection = node.Tag as InfluxDbConnection;
                 createDatabaseDialog.ConnectionName = connection.Name;
@@ -924,6 +999,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadRetentionPolicies);
                 // Get connection
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
@@ -952,6 +1028,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadUsers);
                 // Get connection
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
@@ -980,6 +1057,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.Statistics);
                 // Get connection
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
@@ -1008,6 +1086,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.Diagnostics);
                 // Query diagnostics info
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
@@ -1038,7 +1117,7 @@ namespace CymaticLabs.InfluxDB.Studio
             {
                 // Remove from active connections list
                 var connection = GetConnection(node);
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 // Go through and remove all tabs associated with this connection
                 var removedTabs = new List<TabPage>();
@@ -1049,7 +1128,7 @@ namespace CymaticLabs.InfluxDB.Studio
                     {
                         var requestControl = tab.Controls[0] as RequestControl;
                         if (requestControl == null) continue;
-                        if (requestControl.InfluxDbClient.Connection.Id == connection.Id)
+                        if (requestControl.Session.Connection.Id == connection.Id)
                         {
                             removedTabs.Add(tab);
                         }
@@ -1058,11 +1137,14 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 foreach (TabPage tab in removedTabs)
                 {
-                    tabControl.Controls.Remove(tab);
+                    tab.Dispose(); // Cancels active query/export work and releases cached results.
                 }
 
                 // Remove from active clients
-                ActiveClients.Remove(client);
+                ActiveClients.Remove(client as InfluxDbClient);
+                additionalSessions.Remove(client);
+                var session = client as IInfluxSession;
+                if (session != null) session.Dispose();
 
                 // Really nothing to disconnect, just remove the node
                 connectionsTreeView.Nodes.Remove(node);
@@ -1090,7 +1172,7 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 // Get the connection and client for the node
                 var connection = GetConnection(node);
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 // Add a placeholder
                 var placeholderNode = new TreeNode("loading...", 4, 4);
@@ -1110,6 +1192,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadContinuousQueries);
                 // Get the connection for this node
                 var connection = GetConnection(node);
 
@@ -1141,6 +1224,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.Backfill);
                 // Get the connection for this node
                 var connection = GetConnection(node);
 
@@ -1183,6 +1267,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ManageDatabases);
                 var name = node.Text;
 
                 // Confirm delete
@@ -1230,6 +1315,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadSeries);
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
                 var database = node.Parent.Text;
@@ -1263,6 +1349,11 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadSchema);
+                if (!(GetSession(GetConnection(node)) is IV1Administration))
+                {
+                    await ShowNativeSchema(node, SchemaKind.TagKeys); return;
+                }
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
                 var database = node.Parent.Text;
@@ -1295,6 +1386,11 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadSchema);
+                if (!(GetSession(GetConnection(node)) is IV1Administration))
+                {
+                    await ShowNativeSchema(node, SchemaKind.TagValues); return;
+                }
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
                 var database = node.Parent.Text;
@@ -1327,6 +1423,11 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadSchema);
+                if (!(GetSession(GetConnection(node)) is IV1Administration))
+                {
+                    await ShowNativeSchema(node, SchemaKind.FieldKeys); return;
+                }
                 var connection = GetConnection(node);
                 var client = GetClient(connection);
                 var database = node.Parent.Text;
@@ -1359,6 +1460,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ManageMeasurements);
                 var name = node.Text;
                 var dbName = node.Parent.Text;
 
@@ -1403,6 +1505,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ManageSeries);
                 var name = node.Text;
                 var dbName = node.Parent.Text;
 
@@ -1451,11 +1554,12 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, GetConnection(node).Generation == InfluxGeneration.V2 ? InfluxCapability.QueryFlux : InfluxCapability.QueryInfluxQL);
                 // Get the connection for this node
                 var connection = GetConnection(node);
 
                 // Get the active client for this connection
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 // Some dynamic values
                 string database = null;
@@ -1482,9 +1586,23 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 // Create a new query control
                 var queryControl = new QueryControl();
-                queryControl.InfluxDbClient = client;
+                queryControl.AvailabilityChanged += (sender, args) => UpdateUIState();
+                queryControl.Session = client;
                 queryControl.Database = database;
                 queryControl.EditorText = string.Format("SELECT * FROM \"{0}\" WHERE time > now() - 5m", measurement);
+
+                if (connection.Generation == InfluxGeneration.V2)
+                {
+                    queryControl.SelectedLanguage = QueryLanguage.Flux;
+                    queryControl.EditorText = "from(bucket: " + V2Session.FluxString(database) + ") |> range(start: -5m)"
+                        + (GetNodeType(node) == InfluxDbNodeTypes.Measurement ? " |> filter(fn: (r) => r._measurement == " + V2Session.FluxString(measurement) + ")" : "");
+                }
+
+                if (connection.Generation == InfluxGeneration.V3)
+                {
+                    queryControl.SelectedLanguage = QueryLanguage.Sql;
+                    queryControl.EditorText = "SELECT * FROM " + V3CoreSession.SqlIdentifier(measurement) + " WHERE time > now() - INTERVAL '5 minutes'";
+                }
 
                 // Add a tab with a query control in it
                 tabControl.AddTabWithControl(connection.Name + "." + database, queryControl, Properties.Resources.RunQuery);
@@ -1503,6 +1621,7 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                RequireNodeCapability(node, InfluxCapability.ReadRunningQueries);
                 // Get the connection for this node
                 var connection = GetConnection(node);
 
@@ -1550,6 +1669,7 @@ namespace CymaticLabs.InfluxDB.Studio
                 }
 
                 if (requestControl == null) return;
+                requestControl.RequireCapability(requestControl.RequiredCapability);
                 await requestControl.ExecuteRequestAsync();
             }
             catch (Exception ex)
@@ -1600,98 +1720,69 @@ namespace CymaticLabs.InfluxDB.Studio
         #region User Interface
 
         // Updates the state of the tool strip to match the current user interaction
-        void UpdateUIState()
+        internal void UpdateUIState()
         {
             var node = connectionsTreeView.SelectedNode;
             var type = node != null ? GetNodeType(node) : InfluxDbNodeTypes.LoadingPlacholder;
-            var canRunQeury = CanRunQuery();
-
-            #region File Menu
-
-            // Reset
-            refreshToolStripMenuItem.Enabled = false;
-            runQueryToolStripMenuItem.Enabled = false;
-            newQueryToolStripMenuItem2.Enabled = false;
-            showQueriesToolStripMenuItem.Enabled = false;
-
-            if (node != null)
-            {
-                refreshToolStripMenuItem.Enabled = true;
-            }
-
-            // Update run query based on whether or not a request control is currently in focus
-            runQueryToolStripMenuItem.Enabled = canRunQeury;
-            newQueryToolStripMenuItem2.Enabled = type == InfluxDbNodeTypes.Database || type == InfluxDbNodeTypes.Measurement;
-            showQueriesToolStripMenuItem.Enabled = type == InfluxDbNodeTypes.Connection;
-
-            #endregion File Menu
-
-            #region Tool Strip
-
-            // Start out by clearing all button states
-            disconnectButton.Enabled = false;
-            showQueriesButton.Enabled = false;
-            showPoliciesButton.Enabled = false;
-            showUsersButton.Enabled = false;
-            showStatsButton.Enabled = false;
-            showDiagnosticsButton.Enabled = false;
-            refreshButton.Enabled = false;
-            runQueryButton.Enabled = false;
-            newQueryButton.Enabled = false;
-            createDatabaseButton.Enabled = false;
-            continuousQueryButton.Enabled = false;
-            backFillButton.Enabled = false;
-            dropDatabaseButton.Enabled = false;
-            tagKeysButton.Enabled = false;
-            tagValuesButton.Enabled = false;
-            fieldKeysButton.Enabled = false;
-            showSeriesButton.Enabled = false;
-            dropSeriesButton.Enabled = false;
-            dropMeasurementButton.Enabled = false;
-
-            // If a node is selected, update button states according to selected node
-            if (node != null)
-            {
-                // Update button states accordingly
-                disconnectButton.Enabled = true;
-                refreshButton.Enabled = type == InfluxDbNodeTypes.Connection || type == InfluxDbNodeTypes.Database;
-                newQueryButton.Enabled = type == InfluxDbNodeTypes.Database || type == InfluxDbNodeTypes.Measurement;
-                showQueriesButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                showPoliciesButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                showUsersButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                showStatsButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                showDiagnosticsButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                createDatabaseButton.Enabled = type == InfluxDbNodeTypes.Connection;
-                continuousQueryButton.Enabled = type == InfluxDbNodeTypes.Database;
-                backFillButton.Enabled = type == InfluxDbNodeTypes.Database;
-                dropDatabaseButton.Enabled = type == InfluxDbNodeTypes.Database && node.Text != "_internal";
-                tagKeysButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-                tagValuesButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-                fieldKeysButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-                showSeriesButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-                dropSeriesButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-                dropMeasurementButton.Enabled = type == InfluxDbNodeTypes.Measurement;
-            }
-
-            // Update run query based on whether or not a request control is currently in focus
-            runQueryButton.Enabled = canRunQeury;
-
-            #endregion Tool Strip
-
-            #region Context Menus
-
-            showQueriesContextMenuItem.Enabled = type == InfluxDbNodeTypes.Connection;
-            continousQueriesToolStripMenuItem.Enabled = type == InfluxDbNodeTypes.Database;
-            backFillToolStripMenuItem.Enabled = type == InfluxDbNodeTypes.Database;
-            dropDatabaseToolStripMenuItem.Enabled = type == InfluxDbNodeTypes.Database && node.Text != "_internal";
-
-            #endregion Context Menus
+            var client = node == null ? null : GetSession(GetConnection(node));
+            var queryNode = type == InfluxDbNodeTypes.Database || type == InfluxDbNodeTypes.Measurement;
+            if (nativeResourcesButton != null)
+                nativeResourcesButton.Enabled = nativeResourcesMenuItem.Enabled = client != null
+                    && (client is IBucketAdministration && client.Capabilities.Supports(InfluxCapability.ManageBuckets)
+                        || client is ICoreAdministration && client.Capabilities.Supports(InfluxCapability.ManageCoreDatabases));
+            var refresh = type == InfluxDbNodeTypes.Connection || type == InfluxDbNodeTypes.Database;
+            var refreshCapability = type == InfluxDbNodeTypes.Connection && client != null && string.IsNullOrWhiteSpace(client.Connection.Database) ? InfluxCapability.ListDatabases : InfluxCapability.ListMeasurements;
+            Func<InfluxCapability, bool> supports = capability => client != null && client.Capabilities.Supports(capability);
+            fieldKeysButton.Text = fieldKeysToolStripMenuItem.Text = client is V3CoreSession ? "Columns / schema" : "Field Keys";
+            disconnectButton.Enabled = disconnectToolStripMenuItem.Enabled = node != null;
+            runQueryButton.Enabled = runQueryToolStripMenuItem.Enabled = CanRunQuery();
+            refreshButton.Enabled = refresh && supports(refreshCapability);
+            refreshToolStripMenuItem.Enabled = refresh && supports(refreshCapability);
+            connectionRefreshToolStripMenuItem.Enabled = refresh && supports(refreshCapability);
+            databaseRefreshToolStripMenuItem.Enabled = refresh && supports(refreshCapability);
+            newQueryButton.Enabled = (queryNode) && (supports(InfluxCapability.QueryInfluxQL) || supports(InfluxCapability.QueryFlux) || supports(InfluxCapability.QuerySql));
+            newQueryToolStripMenuItem2.Enabled = (queryNode) && (supports(InfluxCapability.QueryInfluxQL) || supports(InfluxCapability.QueryFlux) || supports(InfluxCapability.QuerySql));
+            newQueryToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Database) && (supports(InfluxCapability.QueryInfluxQL) || supports(InfluxCapability.QueryFlux) || supports(InfluxCapability.QuerySql));
+            newQueryToolStripMenuItem1.Enabled = (type == InfluxDbNodeTypes.Measurement) && (supports(InfluxCapability.QueryInfluxQL) || supports(InfluxCapability.QueryFlux) || supports(InfluxCapability.QuerySql));
+            showQueriesButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadRunningQueries);
+            showQueriesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadRunningQueries);
+            showQueriesContextMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadRunningQueries);
+            showPoliciesButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadRetentionPolicies);
+            showPoliciesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadRetentionPolicies);
+            showUsersButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadUsers);
+            showUsersToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ReadUsers);
+            showStatsButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.Statistics);
+            showStatisticsToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.Statistics);
+            showDiagnosticsButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.Diagnostics);
+            diagnosticsToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.Diagnostics);
+            createDatabaseButton.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ManageDatabases);
+            createDatabaseToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Connection) && supports(InfluxCapability.ManageDatabases);
+            continuousQueryButton.Enabled = (type == InfluxDbNodeTypes.Database) && supports(InfluxCapability.ReadContinuousQueries);
+            continousQueriesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Database) && supports(InfluxCapability.ReadContinuousQueries);
+            backFillButton.Enabled = (type == InfluxDbNodeTypes.Database) && supports(InfluxCapability.Backfill);
+            backFillToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Database) && supports(InfluxCapability.Backfill);
+            dropDatabaseButton.Enabled = (type == InfluxDbNodeTypes.Database && node.Text != "_internal") && supports(InfluxCapability.ManageDatabases);
+            dropDatabaseToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Database && node.Text != "_internal") && supports(InfluxCapability.ManageDatabases);
+            tagKeysButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            tagKeysToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            tagValuesButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            tagValuesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            fieldKeysButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            fieldKeysToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSchema);
+            showSeriesButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSeries);
+            showSeriesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ReadSeries);
+            dropSeriesButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ManageSeries);
+            dropSeriesToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ManageSeries);
+            dropMeasurementButton.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ManageMeasurements);
+            dropMeasurementToolStripMenuItem.Enabled = (type == InfluxDbNodeTypes.Measurement) && supports(InfluxCapability.ManageMeasurements);
         }
 
         // Determines whether or not a query is in focus that can run
         bool CanRunQuery()
         {
-            return tabControl.SelectedTab != null && tabControl.SelectedTab.Controls.Count > 0 && tabControl.SelectedTab.Controls[0] is RequestControl;
+            if (tabControl.TabPages.Count == 0 || tabControl.SelectedIndex < 0 || tabControl.SelectedTab == null || tabControl.SelectedTab.Controls.Count == 0) return false;
+            var request = tabControl.SelectedTab.Controls[0] as RequestControl;
+            return request != null && !request.IsExecuting && request.Session != null && request.Session.Capabilities.Supports(request.RequiredCapability);
         }
 
         #endregion User Interface
@@ -1713,6 +1804,16 @@ namespace CymaticLabs.InfluxDB.Studio
             return current.Tag as InfluxDbConnection;
         }
 
+        internal void RequireNodeCapability(TreeNode node, InfluxCapability capability)
+        {
+            var client = node == null ? null : GetSession(GetConnection(node));
+            if (client == null) throw new InvalidOperationException("No active connection.");
+            if (!client.Capabilities.Supports(capability)) throw new CapabilityNotSupportedException(capability);
+        }
+        IInfluxSession GetSession(InfluxDbConnection connection)
+        {
+            return ActiveSessions.FirstOrDefault(session => session.Connection.Id == connection.Id || session.Connection == connection);
+        }
         // Gets the active InfluxDB for a given connection
         InfluxDbClient GetClient(InfluxDbConnection connection)
         {
@@ -1750,14 +1851,27 @@ namespace CymaticLabs.InfluxDB.Studio
         {
             try
             {
+                connection.Validate();
+                if (connection.NeedsSecret)
+                {
+                    using (var dialog = new ConnectionDialog())
+                    {
+                        dialog.BindToConnection(connection);
+                        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                        var candidate = dialog.CreateConnection();
+                        Settings.ReplaceConnections(Settings.Connections.Select(c => c.Id == candidate.Id ? candidate : c));
+                        connection = Settings.Connections.Single(c => c.Id == candidate.Id);
+                    }
+                }
                 // Add the connection
                 var connectionNode = CreateTreeNode(connection.Name, InfluxDbNodeTypes.Connection, connection);
                 connectionNode.ContextMenuStrip = connectionsContextMenu;
                 connectionsTreeView.Nodes.Add(connectionNode);
 
                 // Create an active client for this connection
-                var client = InfluxDbClientFactory.Create(connection);
-                ActiveClients.Add(client);
+                var client = InfluxDbClientFactory.CreateSession(connection);
+                if (client is InfluxDbClient) ActiveClients.Add((InfluxDbClient)client);
+                else additionalSessions.Add(client);
 
                 // Render the connection in the view
                 await RenderConnectionDetails(connectionNode, connection);
@@ -1785,11 +1899,11 @@ namespace CymaticLabs.InfluxDB.Studio
                 }
 
                 // Get the client for this connection
-                var client = GetClient(connection);
+                var client = GetSession(connection);
 
                 // If a single database name is specified on the connection, don't query InfluxDB for databse names.
                 // This can be helpful if the user connecting doesn't have permission to do database discovery.
-                if (!string.IsNullOrWhiteSpace(connection.Database))
+                if (!string.IsNullOrWhiteSpace(connection.Generation == InfluxGeneration.V2 ? connection.Bucket : connection.Database))
                 {
                     // Render children
                     await RenderDatabases(connectionNode, client);
@@ -1808,7 +1922,7 @@ namespace CymaticLabs.InfluxDB.Studio
         }
 
         // Renders the database nodes under a connection node
-        async Task RenderDatabases(TreeNode connectionNode, InfluxDbClient client)
+        async Task RenderDatabases(TreeNode connectionNode, IInfluxSession client)
         {
             try
             {
@@ -1819,9 +1933,9 @@ namespace CymaticLabs.InfluxDB.Studio
 
                 // If a single database name is specified on the connection, don't query InfluxDB for databse names.
                 // This can be helpful if the user connecting doesn't have permission to do database discovery.
-                if (string.IsNullOrWhiteSpace(connection.Database))
+                if (connection.Generation == InfluxGeneration.V2 || string.IsNullOrWhiteSpace(connection.Database))
                 {
-                    dbNames.AddRange(await client.GetDatabaseNamesAsync());
+                    dbNames.AddRange((await client.Catalog.ListResourcesAsync()).Select(resource => resource.Name));
                 }
                 else
                 {
@@ -1854,14 +1968,14 @@ namespace CymaticLabs.InfluxDB.Studio
         }
 
         // Renders the measurement nodes under a database node
-        async Task RenderMeasurements(TreeNode dbNode, InfluxDbClient client)
+        async Task RenderMeasurements(TreeNode dbNode, IInfluxSession client)
         {
             try
             {
                 var dbName = dbNode.Text;
 
                 // Add measurements
-                var measurementNames = await client.GetMeasurementNamesAsync(dbName);
+                var measurementNames = (await client.Catalog.ListChildrenAsync(new CatalogResource(dbName, CatalogResourceKind.Database))).Select(resource => resource.Name);
 
                 // Clear current children
                 dbNode.Nodes.Clear();
@@ -1941,13 +2055,13 @@ namespace CymaticLabs.InfluxDB.Studio
             if (ex is InfluxData.Net.Common.Infrastructure.InfluxDataApiException)
             {
                 var apiEx = (InfluxData.Net.Common.Infrastructure.InfluxDataApiException)ex;
-                if (apiEx.ResponseBody.Contains("query interrupted")) return;
+                if (apiEx.ResponseBody != null && apiEx.ResponseBody.Contains("query interrupted")) return;
             }
 
-            var message = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
-            if (stackTrace) message += "\n\n{0}" + ex.StackTrace;
+            var message = "The operation failed. Verify the connection, credentials, permissions and local settings storage.";
+            if (ex is CapabilityNotSupportedException || ex is NotSupportedException || ex is System.IO.InvalidDataException) message = ex.Message;
 
-            try { Log.ErrorFormat("{0}", ex); }
+            try { Log.ErrorFormat("{0}", message); }
             catch { }
 
             MessageBox.Show(message, caption, MessageBoxButtons.OK, MessageBoxIcon.Error);

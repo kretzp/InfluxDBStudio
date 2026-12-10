@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using CymaticLabs.InfluxDB.Data;
 
@@ -96,7 +96,8 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
                 var selectedConnection = SelectedConnection;
                 if (selectedConnection == null) return;
 
-                foreach (var client in AppForm.ActiveClients)
+                connectButton.Enabled = true;
+                foreach (var client in AppForm.ActiveSessions)
                 {
                     if (client.Connection.Id == selectedConnection.Id || client.Connection == selectedConnection)
                     {
@@ -153,7 +154,7 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
                 if (connectionDialog.ShowDialog() == DialogResult.OK)
                 {
                     // Update/save values
-                    connectionDialog.UpdateConnectionFromDialog(connection);
+                    connection = connectionDialog.CreateConnection();
 
                     // Notify
                     if (ConnectionUpdated != null) ConnectionUpdated(connection);
@@ -183,13 +184,9 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
                 if (MessageBox.Show("Delete connection: " + connection.Name + "?", "Confirm Delete",
                         MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK)
                 {
-                    // Remove from local UI
-                    listView.BeginUpdate();
-                    listView.Items.Remove(li);
-                    listView.EndUpdate();
-
                     // Notify
                     if (ConnectionRemoved != null) ConnectionRemoved(connection);
+                    RedrawConnections();
                 }
             }
             catch (Exception ex)
@@ -217,7 +214,7 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
                 var li = new ListViewItem(c.Name, 0);
                 li.Tag = c;
                 listView.Items.Add(li);
-                li.SubItems.Add(new ListViewItem.ListViewSubItem(li, c.Host + ":" + c.Port.ToString()));
+                li.SubItems.Add(new ListViewItem.ListViewSubItem(li, c.HttpConnectionString));
             }
 
             listView.EndUpdate();

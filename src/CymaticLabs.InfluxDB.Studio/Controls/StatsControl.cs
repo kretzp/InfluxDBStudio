@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -16,6 +16,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class StatsControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.Statistics; } }
+
         #region Fields
 
         #endregion Fields

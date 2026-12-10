@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Linq;
@@ -13,6 +13,8 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
     /// </summary>
     public partial class RetentionPolicyControl : RequestControl
     {
+        public override InfluxCapability RequiredCapability { get { return InfluxCapability.ReadRetentionPolicies; } }
+
         #region Fields
 
         // The last fetched retention policy results
@@ -119,6 +121,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageRetentionPolicies);
                 // Clear out the dialog values
                 policyDialog.ResetPolicyValues();
 
@@ -151,6 +154,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageRetentionPolicies);
                 var policy = SelectedRetentionPolicy;
                 if (policy == null || string.IsNullOrWhiteSpace(SelectedDatabase)) return;
 
@@ -214,6 +218,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         {
             try
             {
+                InfluxDbClient.RequireCapability(InfluxCapability.ManageRetentionPolicies);
                 var policy = SelectedRetentionPolicy;
                 if (policy == null || string.IsNullOrWhiteSpace(SelectedDatabase)) return;
                 var wasDefault = policy.Default;
@@ -264,10 +269,11 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         #region User Interface
 
         // Updates the UI state based on current selections
-        void UpdateUIState()
+        protected override void UpdateUIState()
         {
-            alterButton.Enabled = alterPolicyToolStripMenuItem.Enabled = listView.SelectedItems.Count > 0;
-            dropButton.Enabled = dropPolicyToolStripMenuItem.Enabled = listView.Items.Count > 1 && listView.SelectedItems.Count > 0;
+            createButton.Enabled = createPolicyToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageRetentionPolicies);
+            alterButton.Enabled = alterPolicyToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageRetentionPolicies) && listView.SelectedItems.Count > 0;
+            dropButton.Enabled = dropPolicyToolStripMenuItem.Enabled = Supports(InfluxCapability.ManageRetentionPolicies) && listView.Items.Count > 1 && listView.SelectedItems.Count > 0;
         }
 
         #endregion User Interface

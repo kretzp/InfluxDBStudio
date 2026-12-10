@@ -1,307 +1,143 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Text;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.IO;
-using Newtonsoft.Json;
 using CymaticLabs.InfluxDB.Data;
 
 namespace CymaticLabs.InfluxDB.Studio.Controls
 {
-    /// <summary>
-    /// Renders the results for a single InfluxDB query.
-    /// </summary>
     public partial class QueryResultsControl : UserControl
     {
-        #region Fields
-
-        // Used to give resulting rows an ID number
-        int resultsCount = 0;
-
-        // A cache of the last results received.
-        InfluxDbSeries lastResult;
-
-        #endregion Fields
-
-        #region Properties
-
-        /// <summary>
-        /// Gets or sets the <see cref="InfluxDB.InfluxDbClient">InfluxDB connection</see> associated
-        /// with the control.
-        /// </summary>
+        private QueryTable table;
+        private QueryResult ownedResult;
+        private CancellationTokenSource exportWork;
+        private readonly Label previewLabel = new Label { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(3) };
+        private readonly ToolStripMenuItem cancelExport = new ToolStripMenuItem("Cancel export") { Enabled = false };
+        private const int DisplayColumns = 64;
         public InfluxDbClient InfluxDbClient { get; set; }
-
-        /// <summary>
-        /// Gets or sets the name of the database associated with the control.
-        /// </summary>
         public string Database { get; set; }
-
-        #endregion Properties
-
-        #region Constructors
+        internal string PreviewText { get { return previewLabel.Text; } }
 
         public QueryResultsControl()
         {
             InitializeComponent();
+            Controls.Add(previewLabel);
+            previewLabel.BringToFront();
+            listView.VirtualMode = true;
+            listView.RetrieveVirtualItem += (sender, args) => args.Item = RenderRow(args.ItemIndex);
+            var withTags = new ToolStripMenuItem("CSV with group tags");
+            withTags.Click += async (sender, args) => await ExportAsync(false, true, true);
+            exportAllToolStripMenuItem.DropDownItems.Add(withTags);
+            contextMenuStrip.Items.Add(cancelExport);
+            cancelExport.Click += (sender, args) => { if (exportWork != null) exportWork.Cancel(); };
+            Disposed += (sender, args) => { if (exportWork != null) exportWork.Cancel(); if (ownedResult != null) ownedResult.Dispose(); };
         }
 
-        #endregion Constructors
-
-        #region Event Handlers
-
-        // Export All -> CSV
-        private async void exportAllCsvToolStripMenuItem_Click(object sender, EventArgs e)
+        private ListViewItem RenderRow(int index)
         {
-            await ExportToCsv();
+            if (table == null || index < 0 || index >= table.PreviewRows.Count) return new ListViewItem("");
+            var row = table.PreviewRows[index];
+            var item = new ListViewItem((index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var value in row.Take(DisplayColumns))
+            {
+                var text = value.Format();
+                if (value.Kind == QueryValueKind.Timestamp && AppForm.Settings != null)
+                    text = ((QueryTimestamp)value.Value).FormatDisplay(AppForm.Settings.DateFormat, AppForm.Settings.TimeFormat);
+                if (text.Length > 4096) text = text.Substring(0, 4096) + "…";
+                item.SubItems.Add(text);
+            }
+            return item;
         }
-
-        // Export All -> JSON
-        private void jSONToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            ExportToJson();
-        }
-
-        // Export Selected -> CSV
-        private async void exportSelectedCsvToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            await ExportToCsv(true);
-        }
-
-        // Export Selected -> JSON
-        private void jSONToolStripMenuItem1_Click(object sender, EventArgs e)
-        {
-            ExportToJson(true);
-        }
-
-        #endregion Event Handlers
-
-        #region Methods
-
-        /// <summary>
-        /// Clears the current query results from the UI.
-        /// </summary>
         public void ClearResults()
         {
-            // Clear out current items
-            resultsCount = 0;
-            tagsTextBox.Text = null;
-            listView.BeginUpdate();
-            listView.Columns.Clear();
-            listView.Items.Clear();
-            listView.EndUpdate();
+            if (exportWork != null) exportWork.Cancel();
+            listView.VirtualListSize = 0;
+            listView.Columns.Clear(); tagsTextBox.Text = ""; previewLabel.Text = ""; table = null;
+            if (ownedResult != null) { ownedResult.Dispose(); ownedResult = null; }
         }
-
-        /// <summary>
-        /// Updates the query control's query results UI with the supplied result.
-        /// </summary>
-        /// <param name="result">The query result to render.</param>
-        /// <returns>The total number of results found.</returns>
         public int UpdateResults(InfluxDbSeries result, bool clear = false)
         {
+            ClearResults();
+            ownedResult = QueryResult.FromLegacy(result);
+            return UpdateResults(ownedResult.Tables[0]);
+        }
+        public int UpdateResults(QueryTable result)
+        {
             if (result == null) throw new ArgumentNullException("result");
-
-            // Cache
-            lastResult = result;
-
-            // Clear as needed
-            if (clear) ClearResults();
-
-            // Add tag values to to results
-            if (result.Tags.Count > 0)
-            {
-                splitContainer.Panel1Collapsed = false;
-                var tagCount = result.Tags.Count;
-                var tagCounter = 0;
-                var sb = new StringBuilder();
-
-                foreach (var tag in result.Tags)
-                {
-                    sb.AppendFormat("{0} = {1}{2}", tag.Key, tag.Value, ++tagCounter < tagCount ? ", " : null);
-                }
-
-                tagsTextBox.Text = sb.ToString();
-            }
-            // Hide tag area if there are no tag values
-            else
-            {
-                splitContainer.Panel1Collapsed = true;
-            }
-
-            // Start to update the list view with the new results
+            if (ownedResult != null && !ownedResult.Tables.Contains(result)) { ownedResult.Dispose(); ownedResult = null; }
+            table = result;
             listView.BeginUpdate();
-
-            // Build the first column
-            var colRecordNum = new ColumnHeader() { Text = "#" };
-            listView.Columns.Add(colRecordNum);
-
-            // Build the dynamic columns
-            foreach (var c in result.Columns)
-            {
-                var col = new ColumnHeader();
-                col.Text = c;
-                listView.Columns.Add(col);
-            }
-
-            // Build the rows
-            for (var i = 0; i < result.Values.Count; i++)
-            {
-                // Create the top level row item and give it the record number as a label
-                ListViewItem li = new ListViewItem((++resultsCount).ToString());
-                listView.Items.Add(li);
-
-                // Get the columns/values for the row
-                var r = result.Values[i];
-
-                for (var x = 0; x < r.Count; x++)
-                {
-                    // Get the value
-                    var v = r[x];
-
-                    // Attach the column values as subitems
-                    var li2 = new ListViewItem.ListViewSubItem(li, v != null ? v.ToString() : null);
-                    li2.Tag = r;
-                    li.SubItems.Add(li2);
-                }
-            }
-
-            // Resize each column
-            if (listView.Columns.Count > 0)
-            {
-                var columnWidth = (Width - 12) / listView.Columns.Count;
-                if (columnWidth < 96) columnWidth = 96;
-                foreach (ColumnHeader col in listView.Columns) col.Width = columnWidth;
-            }
-
-            listView.EndUpdate();
-
-            return resultsCount;
-        }
-
-        // Exports series data to CSV
-        async Task ExportToCsv(bool onlySelected = false)
-        {
             try
             {
-                // Configure save dialog and open
-                saveFileDialog.FileName = string.Format("{0}.csv", InfluxDbClient.Connection.Name + "_" + Database);
-                saveFileDialog.Filter = "CSV files|*.csv|All files|*.*";
-
-                if (saveFileDialog.ShowDialog() == DialogResult.OK)
-                {
-                    var sb = new StringBuilder();
-
-                    // Create a stream writer to write the CSV file
-                    using (var sw = new StreamWriter(saveFileDialog.FileName))
-                    {
-                        sb.Clear();
-
-                        // Write the CSV column names (skip first column which is just row # label)
-                        for (var i = 1; i < listView.Columns.Count; i++)
-                        {
-                            sb.Append(listView.Columns[i].Text);
-                            if (i < listView.Columns.Count - 1) sb.Append(",");
-                        }
-
-                        await sw.WriteLineAsync(sb.ToString());
-
-                        // Now write each series row
-                        foreach (ListViewItem li in listView.Items)
-                        {
-                            if (onlySelected && !li.Selected) continue;
-
-                            sb.Clear();
-
-                            // (skip first column which is just row # label)
-                            for (var i = 1; i < li.SubItems.Count; i++)
-                            {
-                                var sli = li.SubItems[i];
-                                sb.Append(sli.Text);
-                                if (i < li.SubItems.Count - 1) sb.Append(",");
-                            }
-
-                            await sw.WriteLineAsync(sb.ToString());
-                        }
-                    }
-                }
+                listView.VirtualListSize = 0; listView.Columns.Clear();
+                listView.Columns.Add("#", 64);
+                foreach (var column in table.Columns.Take(DisplayColumns)) listView.Columns.Add(column.ExportName.Length > 256 ? column.ExportName.Substring(0, 256) + "…" : column.ExportName, 140);
+                tagsTextBox.Text = string.Join(", ", table.Tags.Select(tag => tag.Key + " = " + tag.Value));
+                if (tagsTextBox.Text.Length > 4096) tagsTextBox.Text = tagsTextBox.Text.Substring(0, 4096) + "…";
+                splitContainer.Panel1Collapsed = table.Tags.Count == 0;
+                listView.VirtualListSize = table.PreviewRows.Count;
+                previewLabel.Text = "Preview: " + table.PreviewRows.Count + " / " + table.RowCount + " received rows"
+                    + (table.PreviewTruncated ? " (truncated; export includes cached rows)" : "")
+                    + (table.Columns.Count > DisplayColumns ? "; only first 64 columns displayed" : "")
+                    + (table.ServerPartial ? "; SERVER PARTIAL — cached rows only" : "");
             }
-            catch (Exception ex)
+            finally { listView.EndUpdate(); }
+            return table.PreviewRows.Count;
+        }
+        private IReadOnlyList<IReadOnlyList<QueryValue>> SelectedRows()
+        {
+            return listView.SelectedIndices.Cast<int>().Where(index => index >= 0 && index < table.PreviewRows.Count)
+                .Select(index => table.PreviewRows[index]).ToArray();
+        }
+        internal Task WriteCsvAsync(TextWriter writer, bool onlySelected = false)
+        {
+            if (table == null) return Task.FromResult(0);
+            return QueryExporter.WriteCsvAsync(writer, table, onlySelected ? SelectedRows() : table.ReadRows());
+        }
+        internal string CreateJsonExport(bool onlySelected = false)
+        {
+            if (table == null) return "[]";
+            using (var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture))
             {
-                AppForm.DisplayException(ex);
+                QueryExporter.WriteJsonRows(writer, table, onlySelected ? SelectedRows() : table.ReadRows());
+                return writer.ToString();
             }
         }
-
-        // Exports series data to a JSON array
-        void ExportToJson(bool onlySelected = false)
+        private async Task ExportAsync(bool selected, bool csv, bool includeTags = false)
         {
+            if (table == null || exportWork != null) return;
+            var current = table;
+            // Take UI selection on the STA thread before moving any work to a worker thread.
+            var selectedRows = selected ? SelectedRows() : null;
+            saveFileDialog.FileName = "query_rows" + (current.ServerPartial ? "_partial" : "") + (csv ? ".csv" : ".json");
+            saveFileDialog.Filter = csv ? "CSV files|*.csv|All files|*.*" : "JSON files|*.json|All files|*.*";
+            if (saveFileDialog.ShowDialog() != DialogResult.OK) return;
+            var destination = saveFileDialog.FileName;
+            var work = new CancellationTokenSource(); exportWork = work;
+            exportAllToolStripMenuItem.Enabled = exportSelectedToolStripMenuItem.Enabled = false; cancelExport.Enabled = true;
             try
             {
-                // Configure save dialog and open
-                saveFileDialog.FileName = string.Format("{0}.json", InfluxDbClient.Connection.Name + "_" + Database);
-                saveFileDialog.Filter = "JSON files|*.json|All files|*.*";
-
-                if (saveFileDialog.ShowDialog() == DialogResult.OK)
+                await Task.Run(() => QueryExporter.WriteFileAsync(destination, async (writer, token) =>
                 {
-                    // Collect the list of points
-                    var array = new List<object>();
-
-                    if (lastResult != null)
-                    {
-                        // Build name lookup
-                        var indexToName = new Dictionary<int, string>();
-
-                        foreach (var colName in lastResult.Columns)
-                        {
-                            if (!indexToName.ContainsKey(indexToName.Count))
-                                indexToName.Add(indexToName.Count, colName);
-                        }
-
-                        // Build selected states from UI state
-                        var selectedByRowId = new Dictionary<int, bool>();
-
-                        for (var i = 0; i < listView.Items.Count; i++)
-                        {
-                            var li = listView.Items[i];
-                            selectedByRowId.Add(i, li.Selected);
-                        }
-
-                        // Convert results to JSON for export
-                        for (var i = 0; i < lastResult.Values.Count; i++)
-                        {
-                            var r = lastResult.Values[i];
-
-                            if (onlySelected && !selectedByRowId[i]) continue;
-
-                            // Convert to outgoing dictionary
-                            var d = new Dictionary<string, object>();
-
-                            for (var x = 0; x < r.Count; x++)
-                            {
-                                var key = indexToName[x];
-                                var value = r[x];
-
-                                if (d.ContainsKey(key)) d[key] = value;
-                                else d.Add(key, value);
-                            }
-
-                            // Add to outgoing json structure
-                            array.Add(d);
-                        }
-                    }
-
-                    // Serialize to json
-                    var json = JsonConvert.SerializeObject(array, Formatting.Indented);
-
-                    // Write to disk
-                    File.WriteAllText(saveFileDialog.FileName, json);
-                }
+                    var rows = selected ? selectedRows : current.ReadRows(token);
+                    if (csv) await QueryExporter.WriteCsvAsync(writer, current, rows, includeTags, token).ConfigureAwait(false);
+                    else QueryExporter.WriteJsonRows(writer, current, rows, token);
+                }, work.Token));
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (!IsDisposed) AppForm.DisplayException(ex); }
+            finally
             {
-                AppForm.DisplayException(ex);
+                if (!IsDisposed) { exportAllToolStripMenuItem.Enabled = exportSelectedToolStripMenuItem.Enabled = true; cancelExport.Enabled = false; }
+                exportWork = null; work.Dispose();
             }
         }
-
-        #endregion Methods
+        private async void exportAllCsvToolStripMenuItem_Click(object sender, EventArgs e) { await ExportAsync(false, true); }
+        private async void exportSelectedCsvToolStripMenuItem_Click(object sender, EventArgs e) { await ExportAsync(true, true); }
+        private async void jSONToolStripMenuItem_Click(object sender, EventArgs e) { await ExportAsync(false, false); }
+        private async void jSONToolStripMenuItem1_Click(object sender, EventArgs e) { await ExportAsync(true, false); }
     }
 }

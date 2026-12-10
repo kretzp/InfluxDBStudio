@@ -1,0 +1,1 @@
+{"Version":"0.2.0.0","TimeFormat":"HH:mm:ss","DateFormat":"d/MM/yyyy","AllowUntrustedSsl":false,"Connections":[{"Id":"old-id","Name":"Küche","Host":"localhost","Port":8086,"Database":"studio_fixture","Username":"reader","Password":"fixture-only","UseSsl":false}]}

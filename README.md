@@ -1,4 +1,4 @@
-﻿# InfluxDB Studio
+# InfluxDB Studio
 **InfluxDB Studio is a UI management tool for [the InfluxDB time series database](https://www.influxdata.com/time-series-platform/influxdb/).**
 
 Its inspiration comes from other similar database management tools such as [SQL Server Management Studio](https://en.wikipedia.org/wiki/SQL_Server_Management_Studio)
@@ -57,6 +57,53 @@ Binary releases can be found [here](https://github.com/CymaticLabs/InfluxDBStudi
 You can build locally by downloading the source or cloning the repository. Eventually some binary releases might be included with the repository going forward. To build, you will need [Visual Studio 2015](https://www.visualstudio.com/downloads/). Building with Mono might be possible with additional steps but it's not clear how usable it will be. The Mac OS X version definitely has some issues. For now, Windows is the recommended platform to use.
 
 Open the solution file `CymaticLabs.InfluxDB.sln` to get started.
+
+### Building with current Visual Studio Build Tools
+
+On Windows, install Visual Studio or Visual Studio Build Tools with the **.NET desktop build tools** workload. The .NET Framework 4.6.2 reference assemblies are restored automatically as a build-only NuGet dependency, so a separate 4.6.2 targeting pack is not required. Use full-framework MSBuild for this classic WinForms project; the .NET SDK alone is insufficient. Running the application requires .NET Framework 4.6.2 or later.
+
+From PowerShell in the repository root, run:
+
+```powershell
+.\build.ps1
+.\build.ps1 -Configuration Release
+```
+
+The script finds MSBuild through `vswhere`, restores the pinned `packages.config` dependencies into `packages/`, and rebuilds the solution. NuGet access is required for the initial restore. Output is written to `src/CymaticLabs.InfluxDB.Studio/bin/Debug/` or `bin/Release/`.
+
+The security dependency update pins log4net 3.6.0, Newtonsoft.Json 13.0.4, and System.Net.Http 4.3.4. log4net requires .NET Framework 4.6.2 or later; the application therefore targets 4.6.2. NuGet vulnerability auditing remains enabled during restore.
+
+### Regression tests
+
+Run `./tools/test.ps1 -Suite Unit` for HTTP fixtures, legacy connections, and result/export tests.
+Run `./tools/test.ps1 -Suite Integration -Profile V1` for isolated InfluxDB 1.8.10 tests
+(requires a running Linux Docker engine). Both suites also accept `-Configuration Release`.
+Use `-Profile V2` for OSS 2.7.12 and `-Profile V3` for Core 3.12.0 integration tests.
+See [tests/README.md](tests/README.md) for the pinned image, coverage, prerequisites,
+cleanup behavior, and known legacy limitations. Both solution builds include the test project
+and treat warnings as errors.
+
+The multiversion groundwork now provides an explicit session/profile boundary with
+capability checks and per-connection TLS handling. V1, OSS 2.x and 3 Core read/query adapters are
+implemented; see [OSS 2.x setup and limits](docs/influxdb-v2.md), [3 Core setup and limits](docs/influxdb-v3-core.md), [session architecture](docs/session-architecture.md) for the transition
+contracts and [the implementation plan](plans/influxdb-multiversion.md) for later steps.
+The **Native resources…** toolbar/context action now manages OSS 2.x buckets, retention
+and explicit DBRP mappings, plus Core databases, retention, tables and additive columns.
+See [native administration and confirmation behavior](docs/native-administration.md).
+
+Run `./tools/verify.ps1 -AllProfiles -WarningsAsErrors` for the complete automated
+Debug/Release qualification, live whole-solution vulnerability audit and simultaneous
+V1/V2/Core tests. Builds use locked restores and deterministic application output;
+reports include binary SHA256 values. GitHub build/qualification workflows are prepared.
+See [CI topology, manual acceptance and release status](docs/release-qualification.md):
+the automated matrix does not replace the required manual desktop sign-off or prove
+that a remote CI runner has executed it.
+
+Connection profiles now support generation/edition, full URLs and token-based
+profiles. Passwords/tokens are stored with Windows DPAPI for the current user; exports
+omit secrets. Existing settings migrate on the next normal start. See
+[protected profiles and recovery](docs/connection-profiles.md) before moving settings
+between Windows accounts or returning to an older application binary.
 
 ## Managing Connections
 
