@@ -24,7 +24,9 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         private bool updatingLanguages;
         private CancellationTokenSource activeWork;
         private QueryResult lastResult;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string EditorText { get { return queryEditor.Text; } set { queryEditor.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public QueryLanguage SelectedLanguage
         {
             get { return languages.SelectedItem is QueryLanguage ? (QueryLanguage)languages.SelectedItem : QueryLanguage.InfluxQL; }
@@ -55,7 +57,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
             languages.SelectedIndexChanged += (sender, args) =>
             {
                 if (updatingLanguages) return;
-                queryEditor.Lexer = SelectedLanguage == QueryLanguage.Flux ? Lexer.Cpp : Lexer.Sql;
+                queryEditor.LexerName = SelectedLanguage == QueryLanguage.Flux ? "cpp" : "sql";
                 NotifyAvailabilityChanged();
             };
             queryEditor.Styles[Style.Sql.Identifier].ForeColor = Color.Blue;

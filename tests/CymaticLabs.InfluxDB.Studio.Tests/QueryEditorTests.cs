@@ -13,6 +13,24 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
     [Trait("Suite", "Unit")]
     public sealed class QueryEditorTests
     {
+        [Fact]
+        public void Closing_a_selected_tab_before_handle_creation_safely_updates_query_actions()
+        {
+            ExportTests.OnSta(() =>
+            {
+                using (var form = new AppForm(false))
+                {
+                    var tabs = QualificationEnvironment.Field<TabControl>(form, "tabControl");
+                    tabs.TabPages.Add(new TabPage("first"));
+                    tabs.TabPages.Add(new TabPage("second"));
+                    tabs.SelectedIndex = 1;
+                    tabs.TabPages[1].Dispose();
+                    Assert.False((bool)QualificationEnvironment.Call(form, "CanRunQuery"));
+                    form.UpdateUIState();
+                }
+            });
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

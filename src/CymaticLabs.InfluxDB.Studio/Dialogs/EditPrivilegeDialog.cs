@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using CymaticLabs.InfluxDB.Data;
 
@@ -14,11 +14,13 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// <summary>
         /// Gets the username of the InfluxDB user who will have the privilege edited.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Username { get; private set; }
 
         /// <summary>
         /// Gets the database of the InfluxDB the privilege is for.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Database { get; private set; }
 
         /// <summary>

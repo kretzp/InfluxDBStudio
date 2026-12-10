@@ -54,13 +54,12 @@ The following are planned features that are not yet implemented in the current v
 
 Binary releases can be found [here](https://github.com/CymaticLabs/InfluxDBStudio/releases).
 
-You can build locally by downloading the source or cloning the repository. Eventually some binary releases might be included with the repository going forward. To build, you will need [Visual Studio 2015](https://www.visualstudio.com/downloads/). Building with Mono might be possible with additional steps but it's not clear how usable it will be. The Mac OS X version definitely has some issues. For now, Windows is the recommended platform to use.
+Build on Windows with the **.NET 10 SDK** (`global.json` selects a stable 10.0 SDK).
+The application targets `net10.0-windows` and retains its WinForms interface.
+Running a framework-dependent build requires the **.NET 10 Desktop Runtime**.
+Visual Studio is optional; the SDK builds both projects.
 
-Open the solution file `CymaticLabs.InfluxDB.sln` to get started.
-
-### Building with current Visual Studio Build Tools
-
-On Windows, install Visual Studio or Visual Studio Build Tools with the **.NET desktop build tools** workload. The .NET Framework 4.6.2 reference assemblies are restored automatically as a build-only NuGet dependency, so a separate 4.6.2 targeting pack is not required. Use full-framework MSBuild for this classic WinForms project; the .NET SDK alone is insufficient. Running the application requires .NET Framework 4.6.2 or later.
+### Building with .NET 10
 
 From PowerShell in the repository root, run:
 
@@ -69,9 +68,13 @@ From PowerShell in the repository root, run:
 .\build.ps1 -Configuration Release
 ```
 
-The script finds MSBuild through `vswhere`, restores the pinned `packages.config` dependencies into `packages/`, and rebuilds the solution. NuGet access is required for the initial restore. Output is written to `src/CymaticLabs.InfluxDB.Studio/bin/Debug/` or `bin/Release/`.
-
-The security dependency update pins log4net 3.6.0, Newtonsoft.Json 13.0.4, and System.Net.Http 4.3.4. log4net requires .NET Framework 4.6.2 or later; the application therefore targets 4.6.2. NuGet vulnerability auditing remains enabled during restore.
+The script restores both SDK-style projects in locked mode and rebuilds with warnings
+as errors. NuGet access is required for the initial restore. Output remains in
+`src/CymaticLabs.InfluxDB.Studio/bin/Debug/` or `bin/Release/`; start `InfluxDBStudio.exe`.
+Both projects have committed transitive `packages.lock.json` files. NuGet vulnerability
+auditing remains enabled. Framework compatibility packages and `packages.config` are no
+longer used. The maintained Scintilla5.NET editor replaces the Framework-only wrapper.
+See [the .NET 10 migration notes](docs/dotnet10-migration.md) for compatibility and validation.
 
 ### Regression tests
 

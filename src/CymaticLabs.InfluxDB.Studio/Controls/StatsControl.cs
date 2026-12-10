@@ -27,11 +27,13 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets the currently selected (if any) statistic name.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string SelectedStatistic { get; private set; }
 
         /// <summary>
         /// Gets the current statistics data for the control.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbStats CurrentStatistics { get; private set; }
 
         #endregion Properties

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading.Tasks;
@@ -26,16 +26,19 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// Gets or sets the <see cref="InfluxDB.InfluxDbClient">InfluxDB connection</see> associated
         /// with the dialog.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbClient InfluxDbClient { get; set; }
 
         /// <summary>
         /// Gets or sets the name of the database associated with the dialog.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Database { get; set; }
 
         /// <summary>
         /// Gets the resulting Continuous Query parameters from the dialog.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbCqParams CqResult { get; private set; }
 
         #endregion Properties

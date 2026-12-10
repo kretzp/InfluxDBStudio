@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <DefaultItemExcludes>$(DefaultItemExcludes);TestResults/**</DefaultItemExcludes>
@@ -14,17 +14,11 @@
     <ProfileFilter Condition="'$(TestSuite)' == 'Integration' And '$(TestProfile)' == 'V3'">-notrait Profile=V1 -notrait Profile=V2</ProfileFilter>
     <ReportName>$(TestSuite)-$(Configuration)</ReportName>
     <ReportName Condition="'$(TestSuite)' == 'Integration'">$(TestSuite)-$(TestProfile)-$(Configuration)</ReportName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CymaticLabs.InfluxDB.Studio/CymaticLabs.InfluxDB.Studio.csproj" />
-    <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Drawing" />
-    <Reference Include="ScintillaNET">
-      <HintPath>../../packages/jacobslusser.ScintillaNET.3.5.10/lib/net40/ScintillaNET.dll</HintPath>
-    </Reference>
-    <PackageReference Include="System.Net.Http" Version="4.3.4" />
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net462" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.console" Version="2.9.3" GeneratePathProperty="true" PrivateAssets="all" />
@@ -33,6 +27,10 @@
   <Target Name="RunTests" DependsOnTargets="Build">
     <Error Condition="'$(TestSuite)' != 'Unit' And '$(TestSuite)' != 'Integration' And '$(TestSuite)' != 'Mixed' And '$(TestSuite)' != 'Acceptance'" Text="Unknown TestSuite." />
     <MakeDir Directories="$(MSBuildProjectDirectory)/TestResults" />
-    <Exec Command="&quot;$(Pkgxunit_runner_console)/tools/net462/xunit.console.exe&quot; &quot;$(TargetPath)&quot; -noshadow -parallel none -trait Suite=$(TestSuite) $(ProfileFilter) -xml &quot;$(MSBuildProjectDirectory)/TestResults/$(ReportName).xml&quot;" />
+    <ItemGroup>
+      <ConsoleRunnerFiles Include="$(Pkgxunit_runner_console)/tools/net6.0/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ConsoleRunnerFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Exec Command="dotnet exec --runtimeconfig &quot;$(TargetDir)$(TargetName).runtimeconfig.json&quot; &quot;$(TargetDir)xunit.console.dll&quot; &quot;$(TargetPath)&quot; -parallel none -trait Suite=$(TestSuite) $(ProfileFilter) -xml &quot;$(MSBuildProjectDirectory)/TestResults/$(ReportName).xml&quot;" />
   </Target>
 </Project>

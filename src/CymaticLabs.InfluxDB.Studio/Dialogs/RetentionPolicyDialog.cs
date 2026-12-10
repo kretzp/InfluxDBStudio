@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using CymaticLabs.InfluxDB.Data;
 
@@ -53,6 +53,7 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// <summary>
         /// Gets whether or not the policy is being created or altered/updated.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IsCreating
         {
             get { return isCreating; }

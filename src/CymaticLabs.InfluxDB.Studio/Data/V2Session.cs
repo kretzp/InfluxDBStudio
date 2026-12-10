@@ -16,9 +16,8 @@ namespace CymaticLabs.InfluxDB.Data
 {
     public sealed class InfluxApiException : HttpRequestException
     {
-        public HttpStatusCode StatusCode { get; private set; }
         public InfluxApiException(HttpStatusCode status, string operation)
-            : base(operation + " failed (HTTP " + (int)status + "). Check the token and its permissions.") { StatusCode = status; }
+            : base(operation + " failed (HTTP " + (int)status + "). Check the token and its permissions.", null, status) { }
     }
 
     public enum SchemaKind { TagKeys, TagValues, FieldKeys }

@@ -20,13 +20,21 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         private readonly Button detectButton = new Button { Name = "detectButton", Text = "Detect", AutoSize = true };
         private bool binding;
         private string secretReference;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string ConnectionId { get; set; }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string ConnectionName { get { return name.Text; } set { name.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Host { get { return host.Text; } set { host.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int Port { get { return (int)port.Value; } set { port.Value = value == 0 ? 8086 : value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Database { get { return database.Text; } set { database.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Username { get { return username.Text; } set { username.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Password { get { return password.Text; } set { password.Text = value; } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool UseSsl { get { return useSsl.Checked; } set { useSsl.Checked = value; } }
 
         public ConnectionDialog()

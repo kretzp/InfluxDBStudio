@@ -16,7 +16,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
     [Trait("Suite", "Unit")]
     public sealed class SettingsTests
     {
-        private static string LegacyJson { get { return File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "legacy-settings.json")); } }
+        private static string LegacyJson { get { return File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", "legacy-settings.json")); } }
         private static InfluxDbConnection Basic()
         { return new InfluxDbConnection("test-id", "Küche", "localhost", 8086, "reader", "fixture-only", false, "studio_fixture"); }
 

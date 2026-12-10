@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -21,11 +21,13 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// <summary>
         /// Gets the InfluxDB user who will have the privilege granted.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbUser User { get; private set; }
 
         /// <summary>
         /// Gets or sets the InfluxDB client to use.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbClient InfluxDbClient { get; set; }
 
         /// <summary>

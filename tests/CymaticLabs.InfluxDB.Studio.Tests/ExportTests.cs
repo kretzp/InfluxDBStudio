@@ -35,7 +35,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
                     Assert.Equal(5, list.Columns.Count);
                     Assert.Equal("21.5", list.Items[0].SubItems[2].Text);
                     var rows = JArray.Parse(control.CreateJsonExport());
-                    var expected = JArray.Parse(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "export.json")));
+                    var expected = JArray.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", "export.json")));
                     Assert.True(JToken.DeepEquals(expected, rows));
                     Assert.Equal(2, rows.Count);
                     Assert.Equal(21.5, (double)rows[0]["value"]);

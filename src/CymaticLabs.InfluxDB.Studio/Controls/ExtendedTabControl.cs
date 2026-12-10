@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -33,41 +33,49 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         [Category("Behavior")]
         [Browsable(true)]
         [Description("Whether or not to render a close button on the tabs.")]
+        [DefaultValue(false)]
         public bool ShowTabCloseArea { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The leading X offset where tab text is rendered within the tab.")]
+        [DefaultValue(8)]
         public int TabLeadingOffset { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The leading X offset before the tab close button is rendered, if enabled.")]
+        [DefaultValue(8)]
         public int TabCloseSpace { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The width of the close tab button/area.")]
+        [DefaultValue(16)]
         public int TabCloseWidth { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The left/x offset of the tab image.")]
+        [DefaultValue(4)]
         public int TabImageLeft { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The width of the tab image.")]
+        [DefaultValue(16)]
         public int TabImageWidth { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The top/y offset of the tab image.")]
+        [DefaultValue(4)]
         public int TabImageTop { get; set; }
 
         [Category("Appearance")]
         [Browsable(true)]
         [Description("The height of the tab image.")]
+        [DefaultValue(16)]
         public int TabImageHeight { get; set; }
 
         #endregion Properties

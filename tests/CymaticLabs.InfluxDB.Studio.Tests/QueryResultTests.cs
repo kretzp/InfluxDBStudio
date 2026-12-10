@@ -18,7 +18,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
     [Trait("Suite", "Unit")]
     public sealed class QueryResultTests
     {
-        private static string Fixture(string name) { return File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", name)); }
+        private static string Fixture(string name) { return File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", name)); }
         private static async Task<QueryResult> Read(string json, QueryRequest request = null, CancellationToken token = default(CancellationToken))
         {
             using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None, SupportMultipleContent = true })
