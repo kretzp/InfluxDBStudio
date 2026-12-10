@@ -20,6 +20,9 @@ if ((Get-Content (Join-Path $root 'mode.txt')).Trim() -eq 'BuildFailure') { exit
 $binary = Join-Path $root "src/CymaticLabs.InfluxDB.Studio/bin/$Configuration/InfluxDBStudio.exe"
 New-Item -ItemType Directory -Path (Split-Path $binary -Parent) -Force | Out-Null
 'synthetic gate fixture; not an application' | Set-Content $binary
+foreach ($extension in @('dll', 'deps.json', 'runtimeconfig.json')) {
+    'synthetic gate fixture; not an application' | Set-Content (Join-Path (Split-Path $binary -Parent) "InfluxDBStudio.$extension")
+}
 exit 0
 '@ | Set-Content (Join-Path $fixture 'build.ps1')
     @'

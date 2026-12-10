@@ -30,11 +30,13 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets the currently selected database.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string SelectedDatabase { get; private set; }
 
         /// <summary>
         /// Gets the currently selected retention policy (if any).
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbRetentionPolicy SelectedRetentionPolicy { get; private set; }
 
         #endregion Properties

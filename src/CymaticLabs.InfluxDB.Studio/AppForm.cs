@@ -1780,8 +1780,12 @@ namespace CymaticLabs.InfluxDB.Studio
         // Determines whether or not a query is in focus that can run
         bool CanRunQuery()
         {
-            if (tabControl.TabPages.Count == 0 || tabControl.SelectedIndex < 0 || tabControl.SelectedTab == null || tabControl.SelectedTab.Controls.Count == 0) return false;
-            var request = tabControl.SelectedTab.Controls[0] as RequestControl;
+            // Tab removal before handle creation can leave a stale selected index until
+            // the native control processes the selection change.
+            if (tabControl.SelectedIndex < 0 || tabControl.SelectedIndex >= tabControl.TabPages.Count) return false;
+            var selected = tabControl.SelectedTab;
+            if (selected == null || selected.IsDisposed || selected.Controls.Count == 0) return false;
+            var request = selected.Controls[0] as RequestControl;
             return request != null && !request.IsExecuting && request.Session != null && request.Session.Capabilities.Supports(request.RequiredCapability);
         }
 

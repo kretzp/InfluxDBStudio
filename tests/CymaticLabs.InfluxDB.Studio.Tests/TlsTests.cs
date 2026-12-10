@@ -38,6 +38,8 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
                 Assert.False(policy.Validate(certificate, SslPolicyErrors.RemoteCertificateNotAvailable));
         }
 
+        // Deliberately touch the obsolete global callback to verify transport isolation.
+#pragma warning disable SYSLIB0014
         [Fact]
         public async Task Untrusted_v1_connection_does_not_weaken_other_sessions_or_shared_transport()
         {
@@ -79,10 +81,12 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
             }
         }
 
+#pragma warning restore SYSLIB0014
+
         private static X509Certificate2 Certificate()
         {
             // Public test fixture key only; never installed in any certificate store.
-            return new X509Certificate2(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "tls-test-only.pfx"), "", X509KeyStorageFlags.UserKeySet);
+            return X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", "tls-test-only.pfx"), "", X509KeyStorageFlags.UserKeySet);
         }
 
         private sealed class TlsServer : IDisposable

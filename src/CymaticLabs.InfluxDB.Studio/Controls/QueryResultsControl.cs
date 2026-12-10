@@ -17,7 +17,9 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         private readonly Label previewLabel = new Label { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(3) };
         private readonly ToolStripMenuItem cancelExport = new ToolStripMenuItem("Cancel export") { Enabled = false };
         private const int DisplayColumns = 64;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbClient InfluxDbClient { get; set; }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Database { get; set; }
         internal string PreviewText { get { return previewLabel.Text; } }
 

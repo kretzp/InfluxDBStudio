@@ -119,7 +119,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
         [Fact]
         public void Legacy_connections_round_trip_without_touching_user_settings()
         {
-            var json = JObject.Parse(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "legacy-settings.json")));
+            var json = JObject.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", "legacy-settings.json")));
             // Explicit legacy importer reads old plaintext once; ordinary JSON serialization never emits it.
             var connection = SettingsRepository.Parse(json.ToString(), true).Connections[0];
             Assert.Equal("old-id", connection.Id);

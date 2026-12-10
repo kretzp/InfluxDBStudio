@@ -1,4 +1,4 @@
-﻿using System.Windows.Forms;
+using System.Windows.Forms;
 
 namespace CymaticLabs.InfluxDB.Studio.Dialogs
 {
@@ -16,6 +16,7 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// <summary>
         /// Gets or sets the connection name displayed in the dialog.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string ConnectionName
         {
             get { return connectionLabel.Text; }
@@ -25,6 +26,7 @@ namespace CymaticLabs.InfluxDB.Studio.Dialogs
         /// <summary>
         /// Gets or sets the database name in the dialog's textbox.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string DatabaseName
         {
             get { return textBox.Text; }

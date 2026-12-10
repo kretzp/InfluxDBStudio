@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using CymaticLabs.InfluxDB.Data;
 
@@ -26,17 +26,20 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// </summary>
         private InfluxDbClient influxDbClient;
         private IInfluxSession session;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbClient InfluxDbClient
         {
             get { return influxDbClient; }
             set { influxDbClient = value; session = value as IInfluxSession; UpdateUIState(); NotifyAvailabilityChanged(); }
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public IInfluxSession Session
         {
             get { return session; }
             set { session = value; influxDbClient = value as InfluxDbClient; UpdateUIState(); NotifyAvailabilityChanged(); }
         }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IsExecuting { get; protected set; }
         public event System.EventHandler AvailabilityChanged;
         protected void NotifyAvailabilityChanged() { var handler = AvailabilityChanged; if (handler != null) handler(this, System.EventArgs.Empty); }
@@ -56,6 +59,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets or sets the name of the database associated with the request.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Database { get; set; }
 
         #endregion Properties

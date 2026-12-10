@@ -41,11 +41,13 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets the currently selected user.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbUser SelectedUser { get; private set; }
 
         /// <summary>
         /// Gets the currently selected privilege grant.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbGrant SelectedPrivilegeGrant
         {
             get { return selectedPrivilegeGrant; }

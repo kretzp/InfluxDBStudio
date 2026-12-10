@@ -57,8 +57,12 @@ try {
             }
             Invoke-Check 'Mixed profiles' $config { & (Join-Path $PSScriptRoot 'test.ps1') -Suite Mixed -Profile All -Configuration $config } "Mixed-$config.xml"
         }
-        $binary = Join-Path $repo "src/CymaticLabs.InfluxDB.Studio/bin/$config/InfluxDBStudio.exe"
-        $result.artifacts += @{ configuration = $config; file = 'InfluxDBStudio.exe'; sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash }
+        # On modern .NET the executable is only the native apphost; hash the actual
+        # managed application and runtime/dependency manifests as well.
+        foreach ($file in @('InfluxDBStudio.exe', 'InfluxDBStudio.dll', 'InfluxDBStudio.deps.json', 'InfluxDBStudio.runtimeconfig.json')) {
+            $binary = Join-Path $repo "src/CymaticLabs.InfluxDB.Studio/bin/$config/$file"
+            $result.artifacts += @{ configuration = $config; file = $file; sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash }
+        }
     }
     $result.status = 'PASS'
     $result.automatedQualification = [bool]$AllProfiles -and (@($Configuration | Select-Object -Unique).Count -eq 2)

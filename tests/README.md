@@ -1,4 +1,7 @@
-# InfluxDB 1.x regression baseline
+# InfluxDB multiversion regression tests
+
+The .NET Framework desktop/remote-CI records linked below describe the pre-migration
+revision. .NET 10 validation is recorded separately in [migration notes](../docs/dotnet10-migration.md).
 
 ## Step 8: qualification
 
@@ -93,16 +96,19 @@ See [OSS 2.x details and protocol references](../docs/influxdb-v2.md).
 This suite exercises the application assembly, its `V1Session` facade,
 `InfluxDataNetClient` and InfluxData.Net 8.0.1. The legacy query/admin mapping remains;
 the facade adds capability gates and the HTTP transport now isolates TLS per connection.
-The test project targets .NET Framework 4.6.2 and is included in both solution builds.
-xUnit 2.9.3 and its console runner are pinned for compatibility with the legacy runtime;
-the SDK-style test project records transitive packages in `packages.lock.json`.
+The test project targets `net10.0-windows` and is included in both solution builds.
+xUnit 2.9.3 and its console runner remain pinned; `dotnet exec` runs the runner using
+the test project's .NET 10 Windows Desktop runtime configuration. Runner files are
+copied to the test output so native Scintilla libraries are resolved alongside it.
+Fixtures are located relative to the test assembly, independently of the runner host.
+Both application and test projects record transitive packages in `packages.lock.json`.
 
 ## Run
 
-Windows with Visual Studio Build Tools (.NET desktop build tools), a .NET SDK,
-and .NET Framework 4.6.2 or later is required. Restore needs NuGet connectivity.
-Use the full-framework MSBuild found by `vswhere`; the scripts locate the runner
-through its restored NuGet package rather than a globally installed executable.
+Windows with the .NET 10 SDK and Windows Desktop Runtime is required.
+Restore needs NuGet connectivity. Scripts use `dotnet restore` and `dotnet msbuild`;
+Visual Studio Build Tools and .NET Framework targeting packs are no longer required.
+The runner comes from its pinned NuGet package rather than a global installation.
 
 ```powershell
 .\tools\test.ps1 -Suite Unit

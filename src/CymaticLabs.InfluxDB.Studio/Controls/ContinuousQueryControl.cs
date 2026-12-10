@@ -28,6 +28,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets the currently selected CQ (if any).
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbContinuousQuery SelectedCq { get; private set; }
 
         #endregion Properties

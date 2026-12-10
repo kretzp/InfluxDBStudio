@@ -25,7 +25,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
 
         public FixtureServer(string fixture, int status = 200, string version = "1.8.10", int headerDelay = 0, int bodyDelay = 0, string bodyOverride = null)
         {
-            this.body = bodyOverride ?? (fixture == null ? "" : File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", fixture)));
+            this.body = bodyOverride ?? (fixture == null ? "" : File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "Fixtures", fixture)));
             this.status = status;
             this.version = version;
             this.headerDelay = headerDelay; this.bodyDelay = bodyDelay;

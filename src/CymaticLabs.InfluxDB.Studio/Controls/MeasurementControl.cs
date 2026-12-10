@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,6 +22,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets or sets the measurement who's series are being displayed.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Measurement { get; set; }
 
         /// <summary>

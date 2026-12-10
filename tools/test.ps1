@@ -14,13 +14,9 @@ $ErrorActionPreference = 'Stop'
 if ($Suite -in @('Mixed', 'Acceptance') -and $Profile -ne 'All') { throw 'Mixed/Acceptance requires -Profile All.' }
 if ($Suite -eq 'Integration' -and $Profile -eq 'All') { throw 'Run each Integration profile separately; use Mixed for simultaneous profiles.' }
 $repo = Split-Path $PSScriptRoot -Parent
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-if (!(Test-Path -LiteralPath $vswhere)) { throw 'Install Visual Studio Build Tools with .NET desktop build tools.' }
-$msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/MSBuild.exe' | Select-Object -First 1
-if (!$msbuild) { throw 'MSBuild was not found.' }
 $solution = Join-Path $repo 'CymaticLabs.InfluxDB.sln'
 $project = Join-Path $repo 'tests/CymaticLabs.InfluxDB.Studio.Tests/CymaticLabs.InfluxDB.Studio.Tests.csproj'
-& $msbuild $solution /t:Restore /p:RestorePackagesConfig=true /p:NuGetAudit=true /p:NuGetAuditLevel=low /p:NuGetAuditMode=all /p:RestoreLockedMode=true /warnaserror /nologo /v:minimal
+& dotnet restore $solution --locked-mode /p:NuGetAudit=true /p:NuGetAuditLevel=low /p:NuGetAuditMode=all /warnaserror /nologo /v:minimal
 if ($LASTEXITCODE -ne 0) { throw 'Restore or security audit failed.' }
 
 # Do not accept external server URLs. Each integration run owns two fresh local containers.
@@ -148,7 +144,7 @@ try {
     if ($Suite -eq 'Integration') { $reportName = "$Suite-$Profile-$Configuration" }
     $reportPath = Join-Path $repo "tests/CymaticLabs.InfluxDB.Studio.Tests/TestResults/$reportName.xml"
     if (Test-Path -LiteralPath $reportPath) { Remove-Item -LiteralPath $reportPath }
-    & $msbuild $project /t:RunTests "/p:TestSuite=$Suite" "/p:TestProfile=$Profile" "/p:Configuration=$Configuration" /warnaserror /nologo /v:minimal
+    & dotnet msbuild $project /t:RunTests "/p:TestSuite=$Suite" "/p:TestProfile=$Profile" "/p:Configuration=$Configuration" /warnaserror /nologo /v:minimal
     $testExitCode = $LASTEXITCODE
     if ($testExitCode -eq 0) {
         $reportName = "$Suite-$Configuration"

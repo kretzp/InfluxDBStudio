@@ -174,7 +174,7 @@ namespace CymaticLabs.InfluxDB.Studio.Tests
                 bool profileDialogs = mode == "profiles";
                 bool extended = mode == "1" || profileDialogs;
                 var profiles = await QualificationEnvironment.PrepareAsync();
-                var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "TestResults", "acceptance-" + Guid.NewGuid().ToString("N"));
+                var root = Path.Combine(Path.GetDirectoryName(typeof(FixtureServer).Assembly.Location), "..", "..", "..", "TestResults", "acceptance-" + Guid.NewGuid().ToString("N"));
                 root = Path.GetFullPath(root); Directory.CreateDirectory(root);
                 var legacy = new QualificationEnvironment.IsolatedLegacy(profiles[0]);
                 var settings = new AppSettings(new SettingsRepository(new SettingsFiles(Path.Combine(root, "profiles")), legacy));

@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace CymaticLabs.InfluxDB.Studio.Controls
@@ -17,6 +17,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets or sets the optional tab image to render.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Image TabImage { get; set; }
 
         /// <summary>

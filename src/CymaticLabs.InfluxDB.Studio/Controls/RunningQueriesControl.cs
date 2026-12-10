@@ -25,6 +25,7 @@ namespace CymaticLabs.InfluxDB.Studio.Controls
         /// <summary>
         /// Gets the currently selected running query, if any.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public InfluxDbRunningQuery SelectedQuery { get; private set; }
 
         #endregion Properties

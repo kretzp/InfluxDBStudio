@@ -8,12 +8,13 @@ $versioning = Join-Path $dotnetRoot "sdk/$sdkVersion/NuGet.Versioning.dll"
 if (!(Test-Path -LiteralPath $versioning)) { throw 'NuGet.Versioning from the selected SDK is required for vulnerability range evaluation.' }
 Add-Type -Path $versioning
 $packages = @{}
-[xml]$legacy = Get-Content -LiteralPath (Join-Path $repo 'src/CymaticLabs.InfluxDB.Studio/packages.config') -Raw
-foreach ($package in $legacy.packages.package) { $packages["$($package.id)/$($package.version)"] = @{ id = [string]$package.id; version = [string]$package.version } }
-$lock = Get-Content -LiteralPath (Join-Path $repo 'tests/CymaticLabs.InfluxDB.Studio.Tests/packages.lock.json') -Raw | ConvertFrom-Json
-foreach ($framework in $lock.dependencies.PSObject.Properties) {
-    foreach ($package in $framework.Value.PSObject.Properties) {
-        if ($package.Value.resolved) { $packages["$($package.Name)/$($package.Value.resolved)"] = @{ id = $package.Name; version = [string]$package.Value.resolved } }
+# Audit both application and test lock files, including all transitive packages.
+foreach ($lockPath in @('src/CymaticLabs.InfluxDB.Studio/packages.lock.json', 'tests/CymaticLabs.InfluxDB.Studio.Tests/packages.lock.json')) {
+    $lock = Get-Content -LiteralPath (Join-Path $repo $lockPath) -Raw | ConvertFrom-Json
+    foreach ($framework in $lock.dependencies.PSObject.Properties) {
+        foreach ($package in $framework.Value.PSObject.Properties) {
+            if ($package.Value.resolved) { $packages["$($package.Name)/$($package.Value.resolved)"] = @{ id = $package.Name; version = [string]$package.Value.resolved } }
+        }
     }
 }
 if ($packages.Count -eq 0) { throw 'No dependencies found; audit cannot be considered successful.' }
@@ -40,5 +41,5 @@ foreach ($page in $index) {
 $report = @{ checkedUtc = [DateTime]::UtcNow.ToString('o'); source = $indexUrl; pages = @($index | ForEach-Object { @{ url = $_.'@id'; updatedUtc = $_.'@updated' } }); packageCount = $packages.Count; packages = @($packages.Values | Sort-Object id,version); findings = @($findings.ToArray()) }
 if ($ReportPath) { $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8 }
 if ($findings.Count -gt 0) { $findings | ForEach-Object { Write-Host "$($_.package) $($_.version): $($_.advisory)" }; throw 'Dependency vulnerability audit failed.' }
-Write-Host "Whole-solution vulnerability audit passed ($($packages.Count) package versions, packages.config and transitive lock file)."
+Write-Host "Whole-solution vulnerability audit passed ($($packages.Count) package versions, application and test transitive lock files)."
 
